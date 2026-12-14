@@ -108,8 +108,25 @@ async def main():
 
         await pg.click('#card-treino')
         check('training screen opens', await pg.is_visible('#treino'))
-        check('start disabled with no pods', await pg.is_disabled('#btn-comecar'))
-        check('reason shown', 'Faltam 3 pods ligados (0/3)' in await pg.inner_text('#motivo-bloqueio'))
+        n_ex = await pg.locator('#biblioteca .exercicio').count()
+        check('six example exercises listed', n_ex == 6, str(n_ex))
+        ex = lambda i: f'#biblioteca .exercicio[data-id="{i}"]'
+
+        async def editar(i, campos):
+            await pg.click(ex(i) + ' .editar')
+            await pg.wait_for_selector('#editor', state='visible')
+            for sel, val in campos:
+                if sel in ('#modo', '#pontuacao', '#nPods', '#preset', '#acendimento'):
+                    await pg.select_option(sel, val)
+                else:
+                    await pg.fill(sel, val)
+                    await pg.dispatch_event(sel, 'change')
+            await pg.click('#btn-guardar')
+            await pg.wait_for_selector('#treino', state='visible')
+
+        await pg.click(ex('exemplo-reacao') + ' .comecar')
+        check('start blocked without pods', 'Faltam 3 pods ligados (0/3)' in await pg.inner_text('#lista-msg'))
+        check('still on training screen', await pg.is_visible('#treino'))
 
         for _ in range(3):
             await pg.click('#btn-ligar')
@@ -117,12 +134,11 @@ async def main():
         check('3 pods listed', await pg.locator('#lista-pods .pod').count() == 3)
         auth = await pg.evaluate("__writes.filter(w => w[0]==='auth').length")
         check('auth written to each pod', auth == 3, str(auth))
-        check('start enabled with 3 pods', not await pg.is_disabled('#btn-comecar'))
 
-        # Run a 5 s toques_tempo attempt, tapping the lit target every 300 ms
-        await pg.fill('#trabalhoS', '5')
-        await pg.dispatch_event('#trabalhoS', 'change')
-        await pg.click('#btn-comecar')
+        # Edit an example to 5 s and run it, tapping the lit target every 250 ms
+        await editar('exemplo-reacao', [('#trabalhoS', '5')])
+        check('edited exercise shows 5 s', '5 s' in await pg.inner_text(ex('exemplo-reacao')))
+        await pg.click(ex('exemplo-reacao') + ' .comecar')
         check('execution screen', await pg.is_visible('#execucao'))
         hits = 0
         for _ in range(40):
@@ -156,23 +172,73 @@ async def main():
         check('manual connect fills the kit again', await pg.locator('#lista-pods .pod').count() == 3)
         nums = await pg.locator('#lista-pods .pod .num').all_inner_texts()
         check('reconnected pod takes number 2', sorted(nums) == ['1', '2', '3'], str(nums))
+        await pg.evaluate('window.__noAds = false')
 
-        # Duel needs 3+ pods and toques_tempo
-        await pg.select_option('#modo', 'duelo')
-        await pg.fill('#trabalhoS', '4')
-        await pg.dispatch_event('#trabalhoS', 'change')
-        await pg.click('#btn-comecar')
+        # Duel on the edited example
+        await editar('exemplo-reacao', [('#modo', 'duelo'), ('#trabalhoS', '4')])
+        await pg.click(ex('exemplo-reacao') + ' .comecar')
         await pg.wait_for_timeout(3300)
         check('duel shows blue and orange score boxes', await pg.locator('#placar .caixa.a').count() == 1 and await pg.locator('#placar .caixa.b').count() == 1)
         lit = await pg.evaluate("__devices.filter(d => d.gatt.connected && d.lit && d.offOnTap).map(d => d.color.join())")
         check('duel lights one pod per player', sorted(lit) == ['120,255,0', '90,0,255'], str(lit))
-        await pg.evaluate("__devices.find(d => d.lit && d.color.join() === '120,255,0').tap(300)")
+        await pg.evaluate("__devices.find(d => d.gatt.connected && d.lit && d.color.join() === '120,255,0').tap(300)")
         await pg.wait_for_selector('#resultado', state='visible', timeout=8000)
         check('duel result names blue as winner', (await pg.inner_text('#res-pontuacao')) == '1–0' and 'Azul' in await pg.inner_text('#res-unidade'))
         await pg.click('#btn-config')
+
+        # Editor validation: duel + tempo_n is blocked
+        await pg.click(ex('exemplo-reacao') + ' .editar')
         await pg.select_option('#pontuacao', 'tempo_n')
         check('duel + tempo_n blocked', 'Duelo só com' in await pg.inner_text('#erros'))
-        check('start disabled on invalid config', await pg.is_disabled('#btn-comecar'))
+        check('save disabled on invalid config', await pg.is_disabled('#btn-guardar'))
+        check('lighting mode offers 4 options', await pg.locator('#acendimento option').count() == 4)
+        await pg.select_option('#acendimento', 'todos')
+        opts = await pg.locator('#pontuacao option').all_inner_texts()
+        check('precision hidden outside one-at-a-time', not any('Precisão' in o for o in opts), str(opts))
+        await pg.click('#btn-cancelar')
+
+        # Colour-choice exercise with 5 pods: 3 right, 1 wrong -> 2
+        for _ in range(2):
+            await pg.click('#btn-ligar')
+            await pg.wait_for_timeout(300)
+        await editar('exemplo-5-direcoes', [('#trabalhoS', '6')])
+        await pg.click(ex('exemplo-5-direcoes') + ' .comecar')
+        await pg.wait_for_timeout(3300)
+        gbr = {'Verde': '255,0,0', 'Vermelho': '0,0,255', 'Azul': '0,255,0', 'Amarelo': '200,0,255', 'Roxo': '0,255,160', 'Branco': '255,255,255'}
+        check('target colour shown', await pg.is_visible('#alvo'))
+        for i in range(4):
+            nome = (await pg.inner_text('#alvo-nome')).strip()
+            certo = i != 2
+            js = (f"__devices.find(d => d.gatt.connected && d.lit && d.color.join() === '{gbr[nome]}')" if certo
+                  else f"__devices.find(d => d.gatt.connected && d.lit && d.color.join() !== '{gbr[nome]}')")
+            await pg.evaluate(js + '.tap(350)')
+            await pg.wait_for_timeout(150)
+        await pg.wait_for_selector('#resultado', state='visible', timeout=10000)
+        check('colour-choice score = right - wrong', await pg.inner_text('#res-pontuacao') == '2', await pg.inner_text('#res-pontuacao'))
+        await pg.screenshot(path=str(ROOT / 'test-results' / 'cores.png'))
+        await pg.click('#btn-config')
+
+        # Library: duplicate, delete with confirmation, create new
+        await pg.click(ex('exemplo-sprint') + ' .duplicar')
+        check('duplicate adds a copy', await pg.locator('#biblioteca .exercicio').count() == 7)
+        copia = pg.locator('#biblioteca .exercicio', has_text='Sprint 20 toques (cópia)')
+        await copia.locator('.apagar').click()
+        check('first delete click asks to confirm', 'Confirmar' in await copia.locator('.apagar').inner_text())
+        await copia.locator('.apagar').click()
+        check('confirmed delete removes it', await pg.locator('#biblioteca .exercicio').count() == 6)
+        await pg.click('#btn-novo')
+        await pg.fill('#nome', 'Meu exercício')
+        await pg.select_option('#acendimento', 'sequencia')
+        await pg.fill('#ordem', '3 1 2')
+        await pg.dispatch_event('#ordem', 'change')
+        await pg.click('#btn-guardar')
+        check('new exercise listed', await pg.locator('#biblioteca .exercicio', has_text='Meu exercício').count() == 1)
+        await pg.reload()
+        await pg.click('#card-treino')
+        check('library persists after reload', await pg.locator('#biblioteca .exercicio', has_text='Meu exercício').count() == 1)
+        await pg.click('#btn-novo')
+        await pg.screenshot(path=str(ROOT / 'test-results' / 'editor.png'), full_page=True)
+        await pg.click('#btn-cancelar')
 
         await pg.screenshot(path=str(ROOT / 'test-results' / 'treino.png'), full_page=True)
 

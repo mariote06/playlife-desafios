@@ -14,7 +14,9 @@ https://mariote06.github.io/playlife-desafios/
 
 Da segunda vez em diante, ao abrir o Treino a app liga sozinha os pods que já conhece, cada um com o mesmo número de sempre. Pods desligados ou longe são indicados pelo número.
 
-Exercícios: mais toques em tempo fixo, menor tempo para N toques, precisão (verde/vermelho), blocos de trabalho/descanso, duelo (azul vs laranja).
+**Os meus exercícios**: lista guardada neste telemóvel (Começar, Editar, Duplicar, Apagar, + Novo), com 6 exemplos.
+Como acendem: um de cada vez · cor certa entre várias (a cor-alvo aparece no ecrã) · sequência (ordem à escolha) · apagar todos.
+Pontuação: mais toques em tempo fixo, menor tempo para N toques, precisão (verde/vermelho). Blocos de trabalho/descanso. Duelo (azul vs laranja).
 
 ## Testes
 

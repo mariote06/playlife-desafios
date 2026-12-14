@@ -55,3 +55,18 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color:
 .res-detalhe div { background: var(--panel); border-radius: 10px; padding: 10px; }
 .res-detalhe b { display: block; font-size: 20px; } .res-detalhe small { color: var(--dim); }
 #resultado .linha { justify-content: center; }
+.linha.entre { justify-content: space-between; } .linha.entre h3 { margin: 0; }
+.larga { grid-column: 1 / -1; }
+textarea { font: inherit; background: #1a1d20; color: var(--txt); border: 1px solid var(--line); border-radius: 8px; padding: 9px; width: 100%; resize: vertical; }
+#biblioteca { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 8px; }
+.exercicio { display: grid; grid-template-columns: 64px 1fr; gap: 10px; background: #1a1d20; border-radius: 10px; padding: 10px; align-items: center; }
+.exercicio svg { width: 64px; height: 64px; }
+.exercicio .ex-nome { font-weight: 600; } .exercicio .ex-info { font-size: 12px; color: var(--dim); margin: 2px 0 8px; }
+.exercicio .acoes { grid-column: 1 / -1; display: flex; gap: 6px; flex-wrap: wrap; }
+.exercicio .acoes button { padding: 8px 10px; font-size: 13px; }
+.exercicio .acoes .comecar { background: var(--acc); color: #111; font-weight: 600; flex: 1; }
+.exercicio .acoes .apagar.confirmar { background: var(--err); color: #fff; }
+.alvo { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 0 0 16px; }
+.alvo span { width: 72px; height: 72px; border-radius: 50%; border: 3px solid #fff3; }
+.alvo b { font-size: 34px; }
+#editor .rodape .linha button { flex: 1; }

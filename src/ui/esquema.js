@@ -35,7 +35,7 @@ const el = (name, attrs, text) => {
 };
 
 // colours: optional map n -> css colour, to mirror what each pod shows live.
-export function desenharEsquema(svg, disposicao, { cores = {} } = {}) {
+export function desenharEsquema(svg, disposicao, { cores = {}, mini = false } = {}) {
   const pods = disposicao.pods;
   const span = Math.max(1, ...pods.map((p) => Math.max(Math.abs(p.x), Math.abs(p.y)))) + 0.8;
   svg.replaceChildren();
@@ -49,6 +49,7 @@ export function desenharEsquema(svg, disposicao, { cores = {} } = {}) {
     g.append(el('text', { x: p.x, y: -p.y + s * 0.45, 'font-size': s * 1.3, 'text-anchor': 'middle' }, String(p.n)));
     svg.append(g);
   }
+  if (mini) return;
   svg.append(el('text', { x: 0, y: span - 0.15, class: 'esq-dist', 'font-size': s * 0.8, 'text-anchor': 'middle' },
     `distância cliente → pods: ${disposicao.distanciaM} m`));
 }

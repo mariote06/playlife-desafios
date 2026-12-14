@@ -48,8 +48,28 @@
     </div>
 
     <div class="painel">
-      <h3>2 · Exercício</h3>
+      <div class="linha entre"><h3>2 · Os meus exercícios</h3><button id="btn-novo">+ Novo</button></div>
+      <div id="lista-msg" class="msg erro"></div>
+      <ul id="biblioteca"></ul>
+    </div>
+  </section>
+
+  <!-- Editor de exercício -->
+  <section id="editor" class="ecra hide">
+    <div class="painel">
       <div class="grelha">
+        <label class="larga">Nome
+          <input id="nome" type="text" maxlength="60" autocomplete="off">
+        </label>
+        <label class="larga">Descrição (para ler ao cliente)
+          <textarea id="descricao" rows="2" maxlength="300"></textarea>
+        </label>
+        <label>Como acendem
+          <select id="acendimento"></select>
+        </label>
+        <label id="lbl-ordem" class="hide">Ordem dos pods
+          <input id="ordem" type="text" inputmode="numeric" placeholder="ex.: 1 3 2 4">
+        </label>
         <label>Modo
           <select id="modo"><option value="solo">Individual</option><option value="duelo">Duelo (2 atletas)</option></select>
         </label>
@@ -80,11 +100,12 @@
       </div>
       <svg id="esquema" class="esquema" role="img" aria-label="Esquema da disposição dos pods"></svg>
     </div>
-
     <div class="rodape">
       <div id="erros" class="msg erro"></div>
-      <div id="motivo-bloqueio" class="msg"></div>
-      <button id="btn-comecar" class="primario grande" disabled>Começar</button>
+      <div class="linha">
+        <button id="btn-cancelar">Cancelar</button>
+        <button id="btn-guardar" class="primario">Guardar</button>
+      </div>
     </div>
   </section>
 
@@ -93,6 +114,7 @@
     <div id="fase" class="fase">Prepara…</div>
     <div id="tempo" class="tempo">3</div>
     <div id="bloco" class="bloco"></div>
+    <div id="alvo" class="alvo hide"><span id="alvo-cor"></span><b id="alvo-nome"></b></div>
     <div id="placar" class="placar"></div>
     <div id="ultimo" class="ultimo"></div>
     <button id="btn-parar" class="grande">Parar</button>
@@ -105,7 +127,7 @@
     <div id="res-detalhe" class="res-detalhe"></div>
     <div class="linha">
       <button id="btn-repetir" class="primario">Repetir</button>
-      <button id="btn-config">Alterar exercício</button>
+      <button id="btn-config">Exercícios</button>
       <button id="btn-inicio">Início</button>
     </div>
   </section>
