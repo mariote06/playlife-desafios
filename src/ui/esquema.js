@@ -7,7 +7,10 @@ export const PRESETS = {
 
 const r2 = (v) => Math.round(v * 100) / 100;
 
-export function disposicaoPreset(tipo, n, distanciaM) {
+// Bases (0-3) are numbered after the targets and sit beside the client.
+const POS_BASES = { 1: [[0, 0.7]], 2: [[-0.5, 0.5], [0.5, 0.5]], 3: [[-0.6, 0.4], [0, 0.7], [0.6, 0.4]] };
+
+export function disposicaoPreset(tipo, n, distanciaM, bases = 0) {
   let pts;
   if (tipo === 'linha') {
     pts = Array.from({ length: n }, (_, i) => ({ x: i - (n - 1) / 2, y: distanciaM }));
@@ -23,7 +26,9 @@ export function disposicaoPreset(tipo, n, distanciaM) {
       return { x: distanciaM * Math.cos(a), y: distanciaM * Math.sin(a) };
     });
   }
-  return { tipo, distanciaM, pods: pts.map((p, i) => ({ n: i + 1, x: r2(p.x), y: r2(p.y) })) };
+  const alvos = pts.map((p, i) => ({ n: i + 1, x: r2(p.x), y: r2(p.y) }));
+  const pb = (POS_BASES[bases] || []).map(([x, y], i) => ({ n: n + i + 1, x, y, base: true }));
+  return { tipo, distanciaM, bases: pb.length, pods: [...alvos, ...pb] };
 }
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -44,9 +49,9 @@ export function desenharEsquema(svg, disposicao, { cores = {}, mini = false } = 
   svg.append(el('circle', { cx: 0, cy: 0, r: span - 0.3, class: 'esq-guia' }));
   svg.append(el('text', { x: 0, y: s * 0.55, class: 'esq-cliente', 'font-size': s * 1.6, 'text-anchor': 'middle' }, '★'));
   for (const p of pods) {
-    const g = el('g', { class: 'esq-pod', 'data-n': p.n });
-    g.append(el('circle', { cx: p.x, cy: -p.y, r: s * 1.1, fill: cores[p.n] || '#3a3f45' }));
-    g.append(el('text', { x: p.x, y: -p.y + s * 0.45, 'font-size': s * 1.3, 'text-anchor': 'middle' }, String(p.n)));
+    const g = el('g', { class: `esq-pod${p.base ? ' esq-base' : ''}`, 'data-n': p.n });
+    g.append(el('circle', { cx: p.x, cy: -p.y, r: s * (p.base ? 0.9 : 1.1), fill: cores[p.n] || (p.base ? '#e8e8e8' : '#3a3f45') }));
+    g.append(el('text', { x: p.x, y: -p.y + s * 0.4, 'font-size': s * (p.base ? 1 : 1.3), 'text-anchor': 'middle' }, String(p.n)));
     svg.append(g);
   }
   if (mini) return;

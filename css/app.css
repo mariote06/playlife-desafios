@@ -80,3 +80,4 @@ textarea { font: inherit; background: #1a1d20; color: var(--txt); border: 1px so
 #execucao.com-alvo #btn-parar { width: auto; padding: 12px 16px; font-size: 15px; }
 #editor .rodape .linha button { flex: 1; }
 .som { margin-top: 12px; background: none; color: var(--dim); font-size: 14px; }
+.esq-base text { fill: #111; }

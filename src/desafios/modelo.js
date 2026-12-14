@@ -23,6 +23,15 @@ export const PALETA = [
   { nome: 'Branco', rgb: [255, 255, 255] },
 ];
 
+export const APAGAR = {
+  toque: 'Por toque',
+  delay: 'Por delay',
+  toque_delay: 'Por toque e delay',
+};
+
+export const podsAlvo = (e) => e.disposicao.pods.filter((p) => !p.base).map((p) => p.n);
+export const podsBase = (e) => e.disposicao.pods.filter((p) => p.base).map((p) => p.n);
+
 export const STROOP = {
   '': 'Desligado',
   palavra: 'Toca na cor escrita (fundo engana)',
@@ -35,7 +44,7 @@ export function pontuacoesPermitidas(acendimento) {
 
 // Custom order if every entry is a pod of the layout; otherwise 1..n.
 export function ordemSequencia(e) {
-  const nums = e.disposicao.pods.map((p) => p.n);
+  const nums = podsAlvo(e);
   const ok = Array.isArray(e.sequencia) && e.sequencia.length > 0 && e.sequencia.every((n) => nums.includes(n));
   return ok ? [...e.sequencia] : nums;
 }
@@ -49,6 +58,9 @@ export function novoExercicio() {
     descricao: '',
     acendimento: 'um',
     sequencia: null,
+    bases: 0,
+    apagar: 'toque',
+    delayS: 3,
     pontuacao: 'toques_tempo',
     nToques: 20,
     corAlvo: [0, 255, 0],
@@ -86,6 +98,16 @@ export function validarExercicio(e) {
   if (!(acendimento in ACENDIMENTOS)) erros.push('Modo de acender inválido');
   else if (!pontuacoesPermitidas(acendimento).includes(e.pontuacao)) erros.push('Pontuação não disponível neste modo');
   if (acendimento === 'cores' && pods.length < 2) erros.push('Cores precisa de pelo menos 2 pods');
+  const nBases = podsBase(e).length;
+  if (!(Number.isInteger(e.bases ?? 0) && (e.bases ?? 0) >= 0 && (e.bases ?? 0) <= 3) || nBases > 3) erros.push('Bases entre 0 e 3');
+  if (pods.length >= 1 && podsAlvo(e).length < 1) erros.push('Tem de haver pelo menos 1 pod alvo');
+  if (nBases > 0 && !['um', 'sequencia'].includes(acendimento)) erros.push('Bases só com "um de cada vez" ou "sequência"');
+  const apagar = e.apagar || 'toque';
+  if (!(apagar in APAGAR)) erros.push('Modo de apagar inválido');
+  else if (apagar !== 'toque') {
+    if (!(e.delayS >= 1 && e.delayS <= 20)) erros.push('Delay entre 1 e 20 s');
+    if (acendimento === 'todos') erros.push('Delay não disponível em "apagar todos"');
+  }
   if (e.stroop && !(e.stroop in STROOP)) erros.push('Opção Stroop inválida');
   else if (e.stroop && acendimento !== 'cores') erros.push('Stroop só com "cor certa entre várias"');
   if (e.pontuacao === 'tempo_n' && e.intervalos.blocos !== 1) erros.push('Tempo para N toques usa 1 bloco');
@@ -99,6 +121,7 @@ export function validarExercicio(e) {
 
 export function validarDuelo(ex) {
   if ((ex.acendimento || 'um') !== 'um') return 'Duelo só com "um de cada vez"';
+  if (podsBase(ex).length) return 'Duelo sem bases';
   if (ex.pontuacao !== 'toques_tempo') return 'Duelo só com "mais toques em tempo fixo"';
   if (ex.disposicao.pods.length < 3) return 'Duelo precisa de pelo menos 3 pods';
   return null;

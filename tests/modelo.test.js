@@ -90,3 +90,45 @@ test('stroop only with colour choice', () => {
   e.stroop = 'outra';
   assert.ok(validarExercicio(e).includes('Opção Stroop inválida'));
 });
+
+import { APAGAR, podsAlvo, podsBase } from '../src/desafios/modelo.js';
+import { disposicaoPreset } from '../src/ui/esquema.js';
+
+const comBases = (alvos, bases, campos = {}) => ({ ...novoExercicio(), bases, disposicao: disposicaoPreset('leque', alvos, 2, bases), ...campos });
+
+test('lights-out options and defaults', () => {
+  assert.deepEqual(Object.keys(APAGAR), ['toque', 'delay', 'toque_delay']);
+  const e = novoExercicio();
+  assert.equal(e.bases, 0);
+  assert.equal(e.apagar, 'toque');
+  assert.equal(e.delayS, 3);
+});
+test('old exercises without the new fields stay valid', () => {
+  const e = comPods(3);
+  delete e.bases; delete e.apagar; delete e.delayS;
+  assert.deepEqual(validarExercicio(e), []);
+  assert.deepEqual(podsAlvo(e), [1, 2, 3]);
+  assert.deepEqual(podsBase(e), []);
+});
+test('bases are the last pods; targets the rest', () => {
+  const e = comBases(3, 2);
+  assert.deepEqual(podsAlvo(e), [1, 2, 3]);
+  assert.deepEqual(podsBase(e), [4, 5]);
+  assert.deepEqual(validarExercicio(e), []);
+});
+test('bases limits and compatibility', () => {
+  assert.ok(validarExercicio(comBases(3, 4)).includes('Bases entre 0 e 3'));
+  assert.ok(validarExercicio(comBases(4, 3)).includes('Máximo 6 pods'));
+  const soBases = comBases(1, 1);
+  soBases.disposicao.pods[0].base = true;
+  assert.ok(validarExercicio(soBases).includes('Tem de haver pelo menos 1 pod alvo'));
+  assert.ok(validarExercicio(comBases(3, 1, { acendimento: 'cores' })).includes('Bases só com "um de cada vez" ou "sequência"'));
+  assert.deepEqual(validarExercicio(comBases(3, 1, { acendimento: 'sequencia' })), []);
+  assert.equal(validarDuelo(comBases(3, 1)), 'Duelo sem bases');
+});
+test('delay between 1 and 20 s, not with clear-all', () => {
+  assert.ok(validarExercicio(comBases(3, 0, { apagar: 'delay', delayS: 0 })).includes('Delay entre 1 e 20 s'));
+  assert.ok(validarExercicio(comBases(3, 0, { apagar: 'toque_delay', delayS: 21 })).includes('Delay entre 1 e 20 s'));
+  assert.deepEqual(validarExercicio(comBases(3, 0, { apagar: 'toque_delay', delayS: 20 })), []);
+  assert.ok(validarExercicio(comBases(3, 0, { apagar: 'delay', acendimento: 'todos' })).includes('Delay não disponível em "apagar todos"'));
+});

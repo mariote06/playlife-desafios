@@ -30,3 +30,12 @@ test('presets have Portuguese labels', () => {
   assert.deepEqual(Object.keys(PRESETS), ['leque', 'linha', 'circulo']);
   assert.equal(PRESETS.leque, 'Leque à frente');
 });
+
+test('bases are added last, flagged, close to the client', () => {
+  const d = disposicaoPreset('leque', 3, 3, 2);
+  assert.equal(d.pods.length, 5);
+  assert.deepEqual(d.pods.map((p) => !!p.base), [false, false, false, true, true]);
+  assert.deepEqual(d.pods.map((p) => p.n), [1, 2, 3, 4, 5]);
+  d.pods.filter((p) => p.base).forEach((p) => assert.ok(Math.hypot(p.x, p.y) < 1));
+  assert.equal(d.bases, 2);
+});
