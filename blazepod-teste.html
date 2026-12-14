@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PlayRide · Teste BlazePod</title>
+<style>
+  :root { --bg:#1f2226; --panel:#2a2e33; --line:#3a3f45; --txt:#e8e8e8; --dim:#9aa0a6; --acc:#ff7a1a; --ok:#3ccf6e; --err:#ff5252; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--txt); }
+  main { max-width:760px; margin:0 auto; padding:20px; }
+  h1 { font-size:20px; margin:0 0 4px; } h1 span { color:var(--acc); }
+  .sub { color:var(--dim); font-size:13px; margin-bottom:16px; }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px; margin-bottom:12px; }
+  h2 { font-size:14px; margin:0 0 10px; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; }
+  button { background:#3a3f45; color:var(--txt); border:0; border-radius:8px; padding:9px 14px; font-size:14px; cursor:pointer; }
+  button:hover:not(:disabled) { filter:brightness(1.2); }
+  button:disabled { opacity:.4; cursor:default; }
+  button.primary { background:var(--acc); color:#111; font-weight:600; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .swatch { width:40px; height:40px; padding:0; border-radius:50%; border:2px solid var(--line); }
+  input[type=text] { background:#1a1d20; color:var(--txt); border:1px solid var(--line); border-radius:6px; padding:8px; font-family:ui-monospace,monospace; width:260px; }
+  .status { font-size:14px; } .status b.ok { color:var(--ok); } .status b.err { color:var(--err); }
+  .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:10px; }
+  .stat { background:#1a1d20; border-radius:8px; padding:10px; text-align:center; }
+  .stat .v { font-size:22px; font-weight:700; } .stat .l { font-size:11px; color:var(--dim); }
+  #log { background:#15171a; border-radius:8px; padding:10px; height:200px; overflow:auto; font:12px/1.5 ui-monospace,monospace; white-space:pre-wrap; }
+  .hide { display:none; }
+  .note { font-size:12px; color:var(--dim); margin-top:8px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Play<span>Ride</span> · Teste BlazePod</h1>
+  <div class="sub">Liga 1 pod por Bluetooth, acende-o e mede o tempo de reação. Fecha a app oficial antes (o pod só aceita 1 ligação).</div>
+
+  <section>
+    <h2>1 · Ligação</h2>
+    <div class="row">
+      <button id="btnConnect" class="primary">Ligar pod</button>
+      <button id="btnDisconnect" disabled>Desligar</button>
+      <span class="status" id="status">Desligado</span>
+    </div>
+    <div id="manualBox" class="hide" style="margin-top:10px">
+      <div class="note">Não consegui ler os dados de anúncio do pod (o browser não deixa). Abre a app <b>nRF Connect</b> no telemóvel, procura o pod e copia o campo <i>Manufacturer data</i> tal como aparece (hex; pode incluir o ID de empresa, só os últimos 5 bytes contam).</div>
+      <div class="row" style="margin-top:8px">
+        <input type="text" id="mfrInput" placeholder="ex.: 5A 01 DE AD BE EF">
+        <button id="btnManual">Continuar</button>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>2 · Cor</h2>
+    <div class="row" id="colors"></div>
+    <label class="row note" style="margin-top:10px"><input type="checkbox" id="offOnTap" checked> Apagar quando é tocado</label>
+  </section>
+
+  <section>
+    <h2>3 · Teste de reação</h2>
+    <div class="row">
+      <button id="btnStart" class="primary" disabled>Iniciar (10 toques)</button>
+      <button id="btnStop" disabled>Parar</button>
+      <span class="status" id="drillStatus"></span>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="v" id="sN">0</div><div class="l">toques</div></div>
+      <div class="stat"><div class="v" id="sBest">–</div><div class="l">melhor (ms)</div></div>
+      <div class="stat"><div class="v" id="sAvg">–</div><div class="l">média (ms)</div></div>
+      <div class="stat"><div class="v" id="sWorst">–</div><div class="l">pior (ms)</div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Registo</h2>
+    <div id="log"></div>
+  </section>
+</main>
+
+<script>
+'use strict';
+// --- BlazePod BLE protocol (reverse-engineered: github.com/sasodoma/blazepod-hacking) ---
+const UART_SERVICE = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+const UART_RX      = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
+const COLOR_SERVICE = '50c97bfa-4cb8-4c84-b745-0e58a0280cd6';
+const COLOR_CHAR    = '50c912a2-4cb8-4c84-b745-0e58a0280cd6';
+const TAP_SERVICE   = '50c928bd-4cb8-4c84-b745-0e58a0280cd6';
+const TAP_CHAR      = '50c9727e-4cb8-4c84-b745-0e58a0280cd6';
+const COMPANY_ID    = 0x09D7; // "D7-09" in the reference advertisement
+
+// Auth suffix: custom CRC32 over the last 4 of the last 5 bytes of manufacturer data.
+function computeAuthPayload(mfr) {
+  if (mfr.length < 5) throw new Error('manufacturer data too short');
+  const tail = mfr.slice(-5);
+  const offset = tail[0];
+  const poly = (0xEDB88321 + (offset % 50)) >>> 0;
+  let crc = 0xFFFFFFFF;
+  for (let i = 1; i < 5; i++) {
+    crc = (crc ^ tail[i]) >>> 0;
+    for (let j = 0; j < 8; j++) crc = (crc & 1) ? ((crc >>> 1) ^ poly) >>> 0 : crc >>> 1;
+  }
+  crc = (crc ^ 0xFFFFFFFF) >>> 0;
+  crc = (crc + ((crc << 3) >>> 0)) >>> 0;
+  crc = (crc ^ (crc >>> 11)) >>> 0;
+  crc = (crc + ((crc << 15) >>> 0)) >>> 0;
+  return new Uint8Array([0x73, 0x65, 0x61, crc & 0xFF, (crc >>> 8) & 0xFF, (crc >>> 16) & 0xFF, (crc >>> 24) & 0xFF]);
+}
+// Pods expect G, B, R; optional 4th byte 0x01 = turn off on tap.
+function encodeColor(r, g, b, offOnTap) {
+  return new Uint8Array(offOnTap ? [g, b, r, 1] : [g, b, r]);
+}
+function decodeTap(dv) {
+  const state = dv.getUint8(0);
+  const elapsed = dv.getUint32(1, true);
+  return { state, elapsed, lit: state === 0x21 || state === 0x25 };
+}
+const hex = (bytes) => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join(' ').toUpperCase();
+
+// --- UI helpers ---
+const $ = (id) => document.getElementById(id);
+function log(msg) {
+  const t = new Date().toLocaleTimeString('pt-PT');
+  $('log').textContent += `[${t}] ${msg}\n`;
+  $('log').scrollTop = $('log').scrollHeight;
+}
+function setStatus(text, cls) { $('status').innerHTML = cls ? `<b class="${cls}">${text}</b>` : text; }
+
+const COLORS = [
+  ['Verde', 0, 255, 0], ['Vermelho', 255, 0, 0], ['Azul', 0, 0, 255], ['Laranja', 255, 90, 0],
+  ['Amarelo', 255, 200, 0], ['Roxo', 160, 0, 255], ['Branco', 255, 255, 255], ['Apagar', 0, 0, 0],
+];
+for (const [name, r, g, b] of COLORS) {
+  const btn = document.createElement('button');
+  btn.className = 'swatch colorBtn';
+  btn.title = name;
+  btn.disabled = true;
+  btn.style.background = name === 'Apagar' ? 'repeating-linear-gradient(45deg,#333 0 4px,#222 4px 8px)' : `rgb(${r},${g},${b})`;
+  btn.onclick = () => setColor(r, g, b, $('offOnTap').checked && name !== 'Apagar');
+  $('colors').appendChild(btn);
+}
+
+// --- BLE state ---
+let device = null, server = null, colorChar = null, tapChar = null;
+let onTap = null; // drill hook
+
+function setConnectedUI(on) {
+  $('btnConnect').disabled = on;
+  $('btnDisconnect').disabled = !on;
+  $('btnStart').disabled = !on;
+  document.querySelectorAll('.colorBtn').forEach(b => b.disabled = !on);
+}
+
+async function readManufacturerData(dev, timeoutMs = 10000) {
+  if (!dev.watchAdvertisements) throw new Error('watchAdvertisements não suportado (falta a flag experimental no Chrome)');
+  return new Promise(async (resolve, reject) => {
+    const ac = new AbortController();
+    let adCount = 0;
+    const timer = setTimeout(() => {
+      ac.abort();
+      reject(new Error(adCount === 0
+        ? `nenhum anúncio recebido em ${timeoutMs / 1000} s (pod ligado a outro aparelho, ex. ao Windows?)`
+        : `${adCount} anúncios recebidos, mas sem dados de fabricante utilizáveis (ID de empresa diferente de 0x09D7?)`));
+    }, timeoutMs);
+    dev.addEventListener('advertisementreceived', (ev) => {
+      const md = ev.manufacturerData;
+      adCount++;
+      if (adCount <= 3) {
+        const ids = md ? Array.from(md.keys(), k => '0x' + k.toString(16).padStart(4, '0').toUpperCase()) : [];
+        log(`Anúncio #${adCount}: RSSI ${ev.rssi}, nome ${ev.name || '-'}, fabricante [${ids.join(', ') || 'vazio'}]`);
+      }
+      let data = md && md.get(COMPANY_ID), usedId = COMPANY_ID;
+      if (!data && md) for (const [k, v] of md) if (v.byteLength >= 5) { data = v; usedId = k; break; }
+      if (data) {
+        log(`ID de empresa usado: 0x${usedId.toString(16).padStart(4, '0').toUpperCase()}`);
+        clearTimeout(timer); ac.abort();
+        resolve(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
+      }
+    }, { once: false });
+    try { await dev.watchAdvertisements({ signal: ac.signal }); }
+    catch (e) { clearTimeout(timer); reject(e); }
+  });
+}
+
+async function connect() {
+  if (!navigator.bluetooth) {
+    setStatus('Este browser não tem Web Bluetooth (usa Chrome/Edge; no iPhone, Bluefy)', 'err');
+    return;
+  }
+  // Company ID 0x09D7 (Coyotta) confirmed with nRF Connect on real pods.
+  try {
+    device = await navigator.bluetooth.requestDevice({
+      filters: [{ name: 'BlazePod' }],
+      optionalServices: [UART_SERVICE, COLOR_SERVICE, TAP_SERVICE],
+      optionalManufacturerData: [COMPANY_ID],
+    });
+  } catch (e) { log('Escolha cancelada: ' + e.message); return; }
+  device.addEventListener('gattserverdisconnected', onDisconnected);
+  log(`Escolhido: ${device.name || '(sem nome)'} (id ${device.id})`);
+  setStatus('A ler anúncio…');
+  try {
+    const mfr = await readManufacturerData(device);
+    log('Manufacturer data: ' + hex(mfr));
+    await finishConnect(mfr);
+  } catch (e) {
+    log('Falhou a leitura automática: ' + e.message);
+    setStatus('Falta o código do pod', 'err');
+    $('manualBox').classList.remove('hide');
+  }
+}
+
+async function finishConnect(mfr) {
+  $('manualBox').classList.add('hide');
+  const auth = computeAuthPayload(mfr);
+  log('Auth: ' + hex(auth));
+  setStatus('A ligar…');
+  server = await device.gatt.connect();
+  const uart = await (await server.getPrimaryService(UART_SERVICE)).getCharacteristic(UART_RX);
+  await uart.writeValueWithResponse(auth);
+  colorChar = await (await server.getPrimaryService(COLOR_SERVICE)).getCharacteristic(COLOR_CHAR);
+  tapChar = await (await server.getPrimaryService(TAP_SERVICE)).getCharacteristic(TAP_CHAR);
+  tapChar.addEventListener('characteristicvaluechanged', handleTap);
+  await tapChar.startNotifications();
+  setConnectedUI(true);
+  setStatus(`Ligado a ${device.name || 'pod'}`, 'ok');
+  log('Ligado. A piscar para confirmar…');
+  for (let i = 0; i < 3; i++) { await setColor(255, 90, 0, false); await sleep(200); await setColor(0, 0, 0, false); await sleep(150); }
+}
+
+function handleTap(ev) {
+  const dv = ev.target.value;
+  const raw = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
+  const t = decodeTap(dv);
+  log(`Toque: estado 0x${t.state.toString(16).padStart(2, '0')}  ${t.lit ? t.elapsed + ' ms' : '(pod apagado)'}  [${hex(raw)}]`);
+  if (onTap) onTap(t);
+}
+
+async function setColor(r, g, b, offOnTap) {
+  if (!colorChar) return;
+  try { await colorChar.writeValueWithoutResponse(encodeColor(r, g, b, offOnTap)); }
+  catch (e) { log('Erro a mudar cor: ' + e.message); }
+}
+
+function onDisconnected() {
+  setConnectedUI(false);
+  colorChar = tapChar = null;
+  stopDrill();
+  setStatus('Desligado', 'err');
+  log('Pod desligou-se.');
+}
+
+async function disconnect() {
+  if (device && device.gatt.connected) { await setColor(0, 0, 0, false); device.gatt.disconnect(); }
+}
+
+// --- Reaction drill: random delay 1–3.5 s, light green, wait for tap (max 5 s) ---
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+let drillRunning = false;
+function updateStats(times) {
+  $('sN').textContent = times.length;
+  if (!times.length) { $('sBest').textContent = $('sAvg').textContent = $('sWorst').textContent = '–'; return; }
+  $('sBest').textContent = Math.min(...times);
+  $('sWorst').textContent = Math.max(...times);
+  $('sAvg').textContent = Math.round(times.reduce((a, b) => a + b, 0) / times.length);
+}
+function waitTap(timeoutMs) {
+  return new Promise(resolve => {
+    const timer = setTimeout(() => { onTap = null; resolve(null); }, timeoutMs);
+    onTap = (t) => { if (!t.lit) return; clearTimeout(timer); onTap = null; resolve(t); };
+  });
+}
+async function startDrill() {
+  drillRunning = true;
+  $('btnStart').disabled = true; $('btnStop').disabled = false;
+  const times = []; updateStats(times);
+  for (let i = 0; i < 10 && drillRunning; i++) {
+    $('drillStatus').textContent = `Prepara… (${i + 1}/10)`;
+    await sleep(1000 + Math.random() * 2500);
+    if (!drillRunning) break;
+    $('drillStatus').textContent = 'TOCA!';
+    await setColor(0, 255, 0, true);
+    const t = await waitTap(5000);
+    if (!drillRunning) break;
+    if (t) { times.push(t.elapsed); updateStats(times); }
+    else { await setColor(0, 0, 0, false); log('Sem toque em 5 s.'); }
+  }
+  $('drillStatus').textContent = drillRunning ? 'Terminado' : 'Parado';
+  stopDrill();
+}
+function stopDrill() {
+  drillRunning = false; onTap = null;
+  $('btnStop').disabled = true;
+  $('btnStart').disabled = !colorChar;
+}
+
+$('btnConnect').onclick = connect;
+$('btnDisconnect').onclick = disconnect;
+$('btnStart').onclick = startDrill;
+$('btnStop').onclick = async () => { stopDrill(); await setColor(0, 0, 0, false); };
+$('btnManual').onclick = async () => {
+  // nRF Connect shows values like "0x5A01DEADBEEF": drop "0x" prefixes, keep the last 5 bytes.
+  const clean = $('mfrInput').value.replace(/0x/gi, '').replace(/[^0-9a-f]/gi, '').slice(-10);
+  if (clean.length < 10) { log('Hex inválido (mínimo 5 bytes).'); return; }
+  const bytes = new Uint8Array(clean.match(/../g).map(h => parseInt(h, 16)));
+  try { await finishConnect(bytes); } catch (e) { setStatus('Falhou: ' + e.message, 'err'); log('Erro: ' + e.message); }
+};
+
+// Self-check against the reference vector (mfr 5A 01 DE AD BE EF).
+window.__selfTest = () => hex(computeAuthPayload(new Uint8Array([0x5A, 0x01, 0xDE, 0xAD, 0xBE, 0xEF])));
+</script>
+</body>
+</html>
