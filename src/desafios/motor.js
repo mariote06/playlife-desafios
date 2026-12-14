@@ -1,3 +1,5 @@
+import { PALETA, ordemSequencia } from './modelo.js';
+
 // Runs one BlazePod attempt: countdown, work/rest blocks, lighting and scoring.
 const realClock = {
   now: () => performance.now(),
@@ -17,7 +19,9 @@ export class Motor {
     this.rng = rng;
     this.duelo = duelo;
     this.layout = exercicio.disposicao.pods.map((p) => p.n);
-    this.listeners = { estado: [], toque: [] };
+    this.acendimento = exercicio.acendimento || 'um';
+    this.ordem = ordemSequencia(exercicio);
+    this.listeners = { estado: [], toque: [], alvo: [] };
     this.timers = new Set();
     this.fase = 'parado';
     this.acabou = false;
@@ -70,10 +74,12 @@ export class Motor {
   fimBloco() {
     this.cancel(this.distratorTimer);
     this.alvo = null;
+    this.ronda = null;
+    this.restantes = null;
     this.kit.allOff();
     const b = this.atual;
     if (this.ex.pontuacao === 'tempo_n') b.pontuacao = Math.round(this.clock.now() - this.inicioBloco);
-    else if (this.ex.pontuacao === 'precisao') b.pontuacao = Math.max(0, b.acertos - b.erros);
+    else if (this.ex.pontuacao === 'precisao' || this.acendimento === 'cores') b.pontuacao = Math.max(0, b.acertos - b.erros);
     else b.pontuacao = b.acertos;
     if (this.jogadores) b.duelo = this.jogadores.map((j) => j.pontos);
     this.blocos.push(b);
@@ -91,8 +97,43 @@ export class Motor {
     return opcoes[Math.floor(this.rng() * opcoes.length)];
   }
 
-  // Solo: one lit pod at a time; never the same pod twice in a row.
   acender() {
+    if (this.acendimento === 'cores') return this.acenderCores();
+    if (this.acendimento === 'sequencia') return this.acenderSequencia();
+    if (this.acendimento === 'todos') return this.acenderTodos();
+    return this.acenderUm();
+  }
+
+  // Every pod lit in a distinct colour; the target colour is announced on screen.
+  acenderCores() {
+    const cores = [...PALETA];
+    for (let i = cores.length - 1; i > 0; i--) {
+      const j = Math.floor(this.rng() * (i + 1));
+      [cores[i], cores[j]] = [cores[j], cores[i]];
+    }
+    const anterior = this.alvo?.n;
+    this.ronda = new Map(this.layout.map((n, i) => [n, cores[i]]));
+    this.layout.forEach((n) => this.kit.setColor(n, this.ronda.get(n).rgb, { offOnTap: false }));
+    const n = this.escolherPod(anterior != null ? [anterior] : []);
+    this.alvo = { n, distrator: false };
+    const c = this.ronda.get(n);
+    this.emit('alvo', { cor: c.rgb, nome: c.nome });
+  }
+
+  acenderSequencia() {
+    this.passo = (this.passo ?? -1) + 1;
+    const n = this.ordem[this.passo % this.ordem.length];
+    this.alvo = { n, distrator: false };
+    this.kit.setColor(n, this.ex.corAlvo, { offOnTap: true });
+  }
+
+  acenderTodos() {
+    this.restantes = new Set(this.layout);
+    this.layout.forEach((n) => this.kit.setColor(n, this.ex.corAlvo, { offOnTap: true }));
+  }
+
+  // One lit pod at a time; never the same pod twice in a row.
+  acenderUm() {
     this.cancel(this.distratorTimer);
     const anterior = this.alvo?.n;
     const n = this.escolherPod(anterior != null ? [anterior] : []);
@@ -118,13 +159,24 @@ export class Motor {
     if (this.fase !== 'trabalho' || !tap.lit) return;
     const t = Math.round(this.clock.now() - this.inicioBloco);
     if (this.jogadores) return this.onTapDuelo(n, tap, t);
-    if (!this.alvo || n !== this.alvo.n) return;
-    const acerto = !this.alvo.distrator;
+    let acerto;
+    if (this.acendimento === 'todos') {
+      if (!this.restantes?.has(n)) return;
+      this.restantes.delete(n);
+      acerto = true;
+    } else if (this.acendimento === 'cores') {
+      if (!this.ronda?.has(n)) return;
+      acerto = n === this.alvo.n;
+    } else {
+      if (!this.alvo || n !== this.alvo.n) return;
+      acerto = !this.alvo.distrator;
+    }
     if (acerto) this.atual.acertos++; else this.atual.erros++;
     const toque = { n, ms: tap.elapsedMs, acerto, t, bloco: this.bloco };
     this.toques.push(toque);
     this.emit('toque', toque);
     if (this.ex.pontuacao === 'tempo_n' && this.atual.acertos >= this.ex.nToques) return this.fimBloco();
+    if (this.acendimento === 'todos' && this.restantes.size > 0) return;
     this.acender();
   }
 
