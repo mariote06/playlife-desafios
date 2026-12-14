@@ -55,6 +55,16 @@ MOCK = r"""
     window.__devices.push(dev);
     return dev;
   }
+  window.__bips = [];
+  window.AudioContext = class {
+    constructor() { this.currentTime = 0; this.destination = {}; }
+    resume() { return Promise.resolve(); }
+    createGain() { return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect: (d) => d }; }
+    createOscillator() {
+      const o = { type: '', frequency: { value: 0 }, connect: (g) => g, start: () => window.__bips.push(o.frequency.value), stop() {} };
+      return o;
+    }
+  };
   navigator.bluetooth = {
     requestDevice: async () => {
       window.__requests++;
@@ -151,15 +161,25 @@ async def main():
         score = int(await pg.inner_text('#res-pontuacao'))
         check('score equals hits made', score == hits and hits > 0, f'score={score} hits={hits}')
         check('state concluded', 'Concluída' in await pg.inner_text('#res-estado'))
+        await pg.wait_for_timeout(100)
+        bips = await pg.evaluate('__bips')
+        check('countdown beeps 3-2-1', bips.count(880) == 3, str(bips))
+        check('start beep', bips.count(1320) == 1, str(bips))
+        check('almost-over beeps in last 3 s', bips.count(988) == 3, str(bips))
+        check('end beep', bips.count(440) == 1, str(bips))
         await pg.screenshot(path=str(ROOT / 'test-results' / 'resultado.png'), full_page=True)
 
-        # Interrupted attempt: pod 2 disconnects
+        # Interrupted attempt: pod 2 disconnects; sound switched off meanwhile
+        await pg.evaluate('__bips.length = 0')
         await pg.click('#btn-repetir')
+        await pg.click('#btn-som')
+        check('sound toggle shows off', 'desligado' in await pg.inner_text('#btn-som'))
         await pg.wait_for_timeout(4000)
         await pg.evaluate('__devices[1].gatt.disconnect()')
         await pg.wait_for_selector('#resultado', state='visible', timeout=5000)
         check('interrupted state shown', 'Interrompida' in await pg.inner_text('#res-estado'))
         check('reason names pod 2', 'Pod 2 desligou-se' in await pg.inner_text('#res-estado'))
+        check('no beeps after sound off', await pg.evaluate('__bips.filter(f => f !== 880).length') == 0, str(await pg.evaluate('__bips')))
 
         # Reconnect into slot 2 via manual data when ads are unavailable
         await pg.click('#btn-config')

@@ -70,3 +70,4 @@ textarea { font: inherit; background: #1a1d20; color: var(--txt); border: 1px so
 .alvo span { width: 72px; height: 72px; border-radius: 50%; border: 3px solid #fff3; }
 .alvo b { font-size: 34px; }
 #editor .rodape .linha button { flex: 1; }
+.som { margin-top: 12px; background: none; color: var(--dim); font-size: 14px; }

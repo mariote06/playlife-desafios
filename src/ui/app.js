@@ -7,6 +7,7 @@ import {
 } from '../desafios/modelo.js';
 import { criarBiblioteca } from '../desafios/biblioteca.js';
 import { disposicaoPreset, desenharEsquema, PRESETS } from './esquema.js';
+import { criarSom } from './som.js';
 
 const $ = (id) => document.getElementById(id);
 const CORES_DUELO = [[0, 120, 255], [255, 90, 0]];
@@ -46,6 +47,7 @@ let rascunho = null; // exercise being edited
 let motor = null;
 let relogio = null;
 let wakeLock = null;
+const som = criarSom();
 
 // ---------- navigation ----------
 const VOLTAR = { treino: 'inicio', editor: 'treino', resultado: 'treino' };
@@ -345,6 +347,7 @@ async function comecar(id) {
     return;
   }
   atual = ex;
+  som.preparar(); // still inside the tap, before any await
   mostrar('execucao');
   try { wakeLock = await navigator.wakeLock?.request('screen'); } catch { wakeLock = null; }
   motor = new Motor({ kit, exercicio: ex, duelo: modoDe(ex) === 'duelo' ? { cores: CORES_DUELO } : null });
@@ -356,6 +359,7 @@ async function comecar(id) {
   $('alvo').classList.add('hide');
   motor.on('estado', (e) => {
     estado = e;
+    som.fase(e);
     const nomes = { contagem: 'Prepara…', trabalho: 'Toca!', descanso: 'Descansa', fim: 'Fim' };
     $('fase').textContent = nomes[e.fase];
     $('fase').className = `fase ${e.fase}`;
@@ -387,6 +391,14 @@ async function comecar(id) {
 }
 
 $('btn-parar').onclick = () => motor?.parar();
+const textoSom = () => { $('btn-som').textContent = som.ligado ? '🔊 Som ligado' : '🔇 Som desligado'; };
+$('btn-som').onclick = () => {
+  som.alternar();
+  try { armazenamento.setItem('pd-som', som.ligado ? '1' : '0'); } catch { /* ignore */ }
+  textoSom();
+};
+if (armazenamento.getItem('pd-som') === '0') som.alternar();
+textoSom();
 
 // ---------- result ----------
 function mostrarResultado(ex, r) {
