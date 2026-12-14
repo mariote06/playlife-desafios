@@ -81,3 +81,4 @@ textarea { font: inherit; background: #1a1d20; color: var(--txt); border: 1px so
 #editor .rodape .linha button { flex: 1; }
 .som { margin-top: 12px; background: none; color: var(--dim); font-size: 14px; }
 .esq-base text { fill: #111; }
+.fase.base { color: #fff; background: #3a3f45; border-radius: 10px; padding: 6px 0; }

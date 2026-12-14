@@ -3,7 +3,7 @@ import { Kit } from '../pods/kit.js';
 import { WebBluetoothTransport } from '../pods/transport.js';
 import { Motor } from '../desafios/motor.js';
 import {
-  novoExercicio, validarExercicio, validarDuelo, PONTUACOES, ACENDIMENTOS, STROOP, pontuacoesPermitidas, ordemSequencia,
+  novoExercicio, validarExercicio, validarDuelo, PONTUACOES, ACENDIMENTOS, STROOP, APAGAR, pontuacoesPermitidas, ordemSequencia, podsAlvo, podsBase,
 } from '../desafios/modelo.js';
 import { criarBiblioteca } from '../desafios/biblioteca.js';
 import { disposicaoPreset, desenharEsquema, PRESETS } from './esquema.js';
@@ -175,12 +175,15 @@ function desenharKit() {
 const modoDe = (ex) => ex.modo || 'solo';
 
 function resumo(ex) {
-  const p = ex.disposicao.pods.length;
+  const p = podsAlvo(ex).length;
+  const nb = podsBase(ex).length;
+  const bases = nb ? ` + ${nb} base${nb > 1 ? 's' : ''}` : '';
+  const apagar = (ex.apagar || 'toque') !== 'toque' ? ` · ${APAGAR[ex.apagar].toLowerCase()} ${ex.delayS} s` : '';
   const tempo = ex.pontuacao === 'tempo_n' ? `${ex.nToques} toques` : `${ex.intervalos.trabalhoS} s`;
   const blocos = ex.intervalos.blocos > 1 ? `${ex.intervalos.blocos} × ` : '';
   const duelo = modoDe(ex) === 'duelo' ? ' · duelo' : '';
   const stroop = ex.stroop ? ' · Stroop' : '';
-  return `${p} pods · ${ACENDIMENTOS[ex.acendimento || 'um']} · ${blocos}${tempo}${duelo}${stroop}`;
+  return `${p} pods${bases} · ${ACENDIMENTOS[ex.acendimento || 'um']} · ${blocos}${tempo}${apagar}${duelo}${stroop}`;
 }
 
 function errosDe(ex) {
@@ -244,6 +247,8 @@ const sel = (id, opcoes, valor) => {
 };
 sel('acendimento', Object.entries(ACENDIMENTOS), 'um');
 sel('stroop', Object.entries(STROOP), '');
+sel('bases', [0, 1, 2, 3].map((n) => [n, n ? `${n}` : 'Sem bases']), 0);
+sel('apagar', Object.entries(APAGAR), 'toque');
 sel('nPods', [1, 2, 3, 4, 5, 6].map((n) => [n, `${n}`]), 3);
 sel('preset', Object.entries(PRESETS), 'leque');
 
@@ -260,7 +265,10 @@ function abrirEditor(ex) {
   $('nToques').value = rascunho.nToques;
   $('blocos').value = rascunho.intervalos.blocos;
   $('descansoS').value = rascunho.intervalos.descansoS;
-  $('nPods').value = rascunho.disposicao.pods.length;
+  $('nPods').value = podsAlvo(rascunho).length;
+  $('bases').value = podsBase(rascunho).length;
+  $('apagar').value = rascunho.apagar || 'toque';
+  $('delayS').value = rascunho.delayS ?? 3;
   $('preset').value = rascunho.disposicao.tipo || 'leque';
   $('distancia').value = rascunho.disposicao.distanciaM;
   $('ordem').value = rascunho.sequencia ? rascunho.sequencia.join(' ') : '';
@@ -287,13 +295,17 @@ function lerEditor() {
   rascunho.nToques = num('nToques');
   rascunho.intervalos = { blocos: num('blocos'), trabalhoS: num('trabalhoS'), descansoS: num('descansoS') };
   if (rascunho.pontuacao === 'tempo_n') rascunho.intervalos.blocos = 1;
+  rascunho.apagar = $('apagar').value;
+  rascunho.delayS = num('delayS');
   const tipo = $('preset').value;
   const n = num('nPods');
+  const nb = num('bases');
   const d = num('distancia');
   const atualDisp = rascunho.disposicao;
-  if (atualDisp.tipo !== tipo || atualDisp.pods.length !== n || atualDisp.distanciaM !== d) {
-    rascunho.disposicao = disposicaoPreset(tipo, n, d);
+  if (atualDisp.tipo !== tipo || podsAlvo(rascunho).length !== n || podsBase(rascunho).length !== nb || atualDisp.distanciaM !== d) {
+    rascunho.disposicao = disposicaoPreset(tipo, n, d, nb);
   }
+  rascunho.bases = nb;
   const ordem = ($('ordem').value.match(/\d+/g) || []).map(Number);
   rascunho.sequencia = ordem.length ? ordem : null;
   rascunho.sequencia = rascunho.acendimento === 'sequencia' && rascunho.sequencia ? ordemSequencia(rascunho) : rascunho.sequencia;
@@ -307,6 +319,7 @@ function atualizarEditor() {
   $('blocos').value = rascunho.intervalos.blocos;
   $('lbl-ordem').classList.toggle('hide', rascunho.acendimento !== 'sequencia');
   $('lbl-stroop').classList.toggle('hide', rascunho.acendimento !== 'cores');
+  $('lbl-delay').classList.toggle('hide', (rascunho.apagar || 'toque') === 'toque');
   if (rascunho.acendimento === 'sequencia') $('ordem').placeholder = `por omissão: ${ordemSequencia(rascunho).join(' ')}`;
   desenharEsquema($('esquema'), rascunho.disposicao);
   const erros = errosDe(rascunho);
@@ -314,7 +327,7 @@ function atualizarEditor() {
   $('btn-guardar').disabled = erros.length > 0;
 }
 
-['nome', 'descricao', 'acendimento', 'stroop', 'modo', 'pontuacao', 'trabalhoS', 'nToques', 'blocos', 'descansoS', 'nPods', 'preset', 'distancia', 'ordem']
+['nome', 'descricao', 'acendimento', 'stroop', 'bases', 'apagar', 'delayS', 'modo', 'pontuacao', 'trabalhoS', 'nToques', 'blocos', 'descansoS', 'nPods', 'preset', 'distancia', 'ordem']
   .forEach((id) => $(id).addEventListener('change', () => { lerEditor(); atualizarEditor(); }));
 $('nome').addEventListener('input', () => { lerEditor(); atualizarEditor(); });
 
@@ -384,6 +397,10 @@ async function comecar(id) {
     if (e.fase !== 'trabalho') mostrarAlvo(null);
   });
   motor.on('alvo', (a) => mostrarAlvo(a));
+  motor.on('base', (b) => {
+    $('fase').textContent = b.aguardar ? 'Volta à base' : 'Toca!';
+    $('fase').className = `fase ${b.aguardar ? 'base' : 'trabalho'}`;
+  });
   motor.on('toque', (t) => {
     if (t.acerto) acertos[t.jogador || 0]++; else erros++;
     placar(ex, acertos, erros);
@@ -434,6 +451,7 @@ function mostrarResultado(ex, r) {
   const caixas = [
     ['Toques certos', acertos.length],
     ['Erros', r.erros],
+    ...((ex.apagar || 'toque') !== 'toque' ? [['Falhados', r.falhados]] : []),
     ['Reação média', r.mediaMs == null ? '—' : `${Math.round(r.mediaMs)} ms`],
     ['Melhor reação', acertos.length ? `${Math.min(...acertos)} ms` : '—'],
   ];

@@ -76,7 +76,7 @@ MOCK = r"""
   };
   seq = Math.max(0, ...known().map((i) => i + 1));
   // GBR: green target = [255,0,0] in pod byte order
-  window.__tapTarget = () => { const d = window.__devices.find((x) => x.lit && x.color.join() === '255,0,0'); if (d) { d.tap(280); return true; } return false; };
+  window.__tapTarget = () => { const d = window.__devices.find((x) => x.gatt.connected && x.lit && x.color.join() === '255,0,0'); if (d) { d.tap(280); return true; } return false; };
 })();
 """
 
@@ -268,14 +268,63 @@ async def main():
         check('stroop hidden outside colour choice', not await pg.is_visible('#stroop'))
         await pg.click('#btn-cancelar')
 
+        # Bases: 2 targets + 1 base; after a target the client must tap the base
+        await pg.click('#btn-novo')
+        await pg.fill('#nome', 'Base e volta')
+        await pg.select_option('#nPods', '2')
+        await pg.select_option('#bases', '1')
+        await pg.fill('#trabalhoS', '6')
+        await pg.dispatch_event('#trabalhoS', 'change')
+        check('editor shows 3 pods with 1 base in the drawing', await pg.locator('#esquema .esq-base').count() == 1 and await pg.locator('#esquema .esq-pod').count() == 3)
+        await pg.click('#btn-guardar')
+        await pg.wait_for_selector('#treino', state='visible')
+        item = pg.locator('#biblioteca .exercicio', has_text='Base e volta')
+        check('list shows the base', '1 base' in await item.inner_text(), await item.inner_text())
+        await item.locator('.comecar').click()
+        await pg.wait_for_timeout(3300)
+        await pg.evaluate('__tapTarget()')
+        await pg.wait_for_timeout(150)
+        check('back-to-base message shown', 'Volta à base' in await pg.text_content('#fase'))
+        base_lit = await pg.evaluate("__devices.filter(d => d.gatt.connected && d.lit).map(d => d.color.join())")
+        check('only the base is lit, in white', base_lit == ['255,255,255'], str(base_lit))
+        await pg.evaluate("__devices.find(d => d.gatt.connected && d.lit && d.color.join() === '255,255,255').tap(200)")
+        await pg.wait_for_timeout(150)
+        check('next target lit after the base', await pg.evaluate("__devices.some(d => d.gatt.connected && d.lit && d.color.join() === '255,0,0')"))
+        await pg.evaluate('__tapTarget()')
+        await pg.wait_for_selector('#resultado', state='visible', timeout=10000)
+        check('base taps do not score', await pg.inner_text('#res-pontuacao') == '2', await pg.inner_text('#res-pontuacao'))
+        await pg.click('#btn-config')
+
+        # Delay: hit-or-timeout 1 s, no taps -> missed targets shown
+        await pg.locator('#biblioteca .exercicio', has_text='Base e volta').locator('.editar').click()
+        check('delay field hidden for lights-out by tap', not await pg.is_visible('#delayS'))
+        await pg.select_option('#bases', '0')
+        await pg.select_option('#apagar', 'toque_delay')
+        check('delay field shown', await pg.is_visible('#delayS'))
+        await pg.fill('#delayS', '25')
+        await pg.dispatch_event('#delayS', 'change')
+        check('delay over 20 s rejected', 'Delay entre 1 e 20 s' in await pg.inner_text('#erros'))
+        await pg.fill('#delayS', '1')
+        await pg.dispatch_event('#delayS', 'change')
+        await pg.fill('#trabalhoS', '4')
+        await pg.dispatch_event('#trabalhoS', 'change')
+        await pg.click('#btn-guardar')
+        await pg.wait_for_selector('#treino', state='visible')
+        await pg.locator('#biblioteca .exercicio', has_text='Base e volta').locator('.comecar').click()
+        await pg.wait_for_selector('#resultado', state='visible', timeout=12000)
+        falh = await pg.locator('#res-detalhe div', has_text='Falhados').locator('b').inner_text()
+        check('missed targets reported', int(falh) >= 3, falh)
+        await pg.click('#btn-config')
+
         # Library: duplicate, delete with confirmation, create new
+        total = await pg.locator('#biblioteca .exercicio').count()
         await pg.click(ex('exemplo-sprint') + ' .duplicar')
-        check('duplicate adds a copy', await pg.locator('#biblioteca .exercicio').count() == 7)
+        check('duplicate adds a copy', await pg.locator('#biblioteca .exercicio').count() == total + 1)
         copia = pg.locator('#biblioteca .exercicio', has_text='Sprint 20 toques (cópia)')
         await copia.locator('.apagar').click()
         check('first delete click asks to confirm', 'Confirmar' in await copia.locator('.apagar').inner_text())
         await copia.locator('.apagar').click()
-        check('confirmed delete removes it', await pg.locator('#biblioteca .exercicio').count() == 6)
+        check('confirmed delete removes it', await pg.locator('#biblioteca .exercicio').count() == total)
         await pg.click('#btn-novo')
         await pg.fill('#nome', 'Meu exercício')
         await pg.select_option('#acendimento', 'sequencia')
