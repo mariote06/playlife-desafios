@@ -17,8 +17,8 @@ button.grande { width: 100%; padding: 16px; font-size: 18px; }
 .card.ativo { border-color: var(--acc); grid-column: 1 / -1; }
 .card-icone { color: var(--acc); font-size: 20px; }
 .card-titulo { font-weight: 600; } .card-sub { font-size: 12px; color: var(--dim); }
-.card.em-breve { opacity: .55; cursor: default; }
-.card.em-breve::after { content: 'Em breve'; position: absolute; top: 10px; right: 10px; font-size: 10px; text-transform: uppercase; letter-spacing: .06em; background: var(--line); color: var(--dim); padding: 3px 7px; border-radius: 6px; }
+.card.em-breve { opacity: .55; cursor: default; padding-top: 38px; }
+.card.em-breve::after { content: 'Em breve'; position: absolute; top: 12px; left: 14px; font-size: 10px; text-transform: uppercase; letter-spacing: .06em; background: var(--line); color: var(--dim); padding: 3px 7px; border-radius: 6px; }
 .painel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
 .linha { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .msg { font-size: 13px; color: var(--dim); margin-top: 8px; min-height: 1em; } .msg.erro { color: var(--err); }
