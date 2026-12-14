@@ -8,9 +8,11 @@ Estado: app de treino com BlazePods a funcionar; desafios aparecem como "Em brev
 
 https://mariote06.github.io/playlife-desafios/
 
-1. No Android, no Chrome: ativa `chrome://flags/#enable-experimental-web-platform-features` e reinicia o Chrome.
+1. No Android, no Chrome: ativa `chrome://flags/#enable-experimental-web-platform-features` e reinicia o Chrome. Para os pods ligarem sozinhos nas vezes seguintes, ativa também `chrome://flags/#enable-web-bluetooth-new-permissions-backend`.
 2. Fecha a app oficial BlazePod (o pod só aceita 1 ligação).
 3. Treino com BlazePods → **Ligar pod** uma vez por pod (o pod pisca a laranja ao ligar) → **Identificar pods** (o pod n pisca n vezes) → escolhe o exercício → **Começar**.
+
+Da segunda vez em diante, ao abrir o Treino a app liga sozinha os pods que já conhece, cada um com o mesmo número de sempre. Pods desligados ou longe são indicados pelo número.
 
 Exercícios: mais toques em tempo fixo, menor tempo para N toques, precisão (verde/vermelho), blocos de trabalho/descanso, duelo (azul vs laranja).
 

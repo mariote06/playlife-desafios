@@ -37,6 +37,16 @@ export class WebBluetoothTransport extends PodTransport {
 
   static available() { return typeof navigator !== 'undefined' && !!navigator.bluetooth; }
 
+  // Pods this site was already allowed to use (no chooser). Empty if the browser lacks getDevices().
+  async conhecidos() {
+    if (!WebBluetoothTransport.available() || !navigator.bluetooth.getDevices) return [];
+    try {
+      return (await navigator.bluetooth.getDevices()).filter((d) => d.name === 'BlazePod');
+    } catch {
+      return [];
+    }
+  }
+
   // Step 1: the TEF picks a pod in the browser chooser.
   async pick() {
     if (!WebBluetoothTransport.available()) throw new Error('SEM_BLUETOOTH');

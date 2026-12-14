@@ -73,3 +73,22 @@ test('allOff turns every pod off', async () => {
   await kit.allOff();
   tr.links.forEach((l) => assert.deepEqual(l.writes, [[0, 0, 0]]));
 });
+
+test('a preferred number is used when free', async () => {
+  const tr = new FakeTransport(['a', 'b']);
+  const kit = new Kit(tr, { sleep: noSleep });
+  assert.equal(await kit.addPod({ numero: 4 }), 4);
+  assert.equal(await kit.addPod({ numero: 4 }), 1);
+});
+
+test('numbers are remembered per pod id', async () => {
+  const memoria = new Map();
+  const tr = new FakeTransport(['a', 'b']);
+  const kit = new Kit(tr, { sleep: noSleep, memoria });
+  await kit.addPod();
+  await kit.addPod();
+  assert.deepEqual([...memoria], [['a', 1], ['b', 2]]);
+  const kit2 = new Kit(new FakeTransport(['b', 'a']), { sleep: noSleep, memoria });
+  assert.equal(await kit2.addPod(), 2);
+  assert.equal(await kit2.addPod(), 1);
+});

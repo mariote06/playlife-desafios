@@ -21,14 +21,16 @@ MOCK = r"""
   window.__noAds = false;
   window.__writes = [];
   let seq = 0;
-  function makeDevice() {
-    const idx = seq++;
+  window.__requests = 0;
+  const known = () => JSON.parse(localStorage.getItem('__known') || '[]');
+  function makeDevice(fixedIdx) {
+    const idx = fixedIdx ?? seq++;
     const dev = { id: 'dev-' + idx, name: 'BlazePod', lit: false, offOnTap: false, _l: {}, idx,
       addEventListener(t, f) { (this._l[t] ||= []).push(f); },
       removeEventListener(t, f) { this._l[t] = (this._l[t] || []).filter((x) => x !== f); },
       fire(t, ev) { (this._l[t] || []).forEach((f) => f(ev)); },
       async watchAdvertisements() {
-        if (window.__noAds) return;
+        if (window.__noAds || (window.__offline || []).includes(idx)) return;
         setTimeout(() => this.fire('advertisementreceived', { manufacturerData: new Map([[COMPANY,
           new DataView(new Uint8Array([0xAC, 0x01, 0x65, 0x4A, 0xEF, 0xB9 + idx]).buffer)]]) }), 50);
       },
@@ -53,7 +55,16 @@ MOCK = r"""
     window.__devices.push(dev);
     return dev;
   }
-  navigator.bluetooth = { requestDevice: async () => makeDevice() };
+  navigator.bluetooth = {
+    requestDevice: async () => {
+      window.__requests++;
+      const d = makeDevice();
+      localStorage.setItem('__known', JSON.stringify([...new Set([...known(), d.idx])]));
+      return d;
+    },
+    getDevices: async () => known().map((i) => makeDevice(i)),
+  };
+  seq = Math.max(0, ...known().map((i) => i + 1));
   // GBR: green target = [255,0,0] in pod byte order
   window.__tapTarget = () => { const d = window.__devices.find((x) => x.lit && x.color.join() === '255,0,0'); if (d) { d.tap(280); return true; } return false; };
 })();
@@ -164,6 +175,25 @@ async def main():
         check('start disabled on invalid config', await pg.is_disabled('#btn-comecar'))
 
         await pg.screenshot(path=str(ROOT / 'test-results' / 'treino.png'), full_page=True)
+
+        # Auto-connect: after a reload, known pods reconnect with their numbers, without the chooser
+        await pg.evaluate("localStorage.setItem('__known', JSON.stringify([0, 2, 3]))")
+        await pg.reload()
+        await pg.click('#card-treino')
+        await pg.wait_for_function("document.querySelectorAll('#lista-pods .pod').length === 3", timeout=8000)
+        nums = sorted(await pg.locator('#lista-pods .pod .num').all_inner_texts())
+        check('known pods reconnect automatically', nums == ['1', '2', '3'], str(nums))
+        check('no chooser used for known pods', await pg.evaluate('__requests') == 0)
+
+        # A known pod that is off is skipped with a message, the others still connect
+        await pg.evaluate("localStorage.setItem('__known', JSON.stringify([0, 2, 3]))")
+        await pg.add_init_script("window.__offline = [2]")
+        await pg.reload()
+        await pg.click('#card-treino')
+        await pg.wait_for_function("document.getElementById('kit-msg').textContent.includes('não respondeu')", timeout=20000)
+        check('offline pod reported by its number', 'Pod 3 não respondeu' in await pg.inner_text('#kit-msg'), await pg.inner_text('#kit-msg'))
+        check('other known pods connected', await pg.locator('#lista-pods .pod').count() == 2)
+        check('manual box not shown in automatic mode', not await pg.is_visible('#manual'))
         check('no page errors', not errors, '; '.join(errors))
         await b.close()
     srv.shutdown()

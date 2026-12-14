@@ -6,9 +6,11 @@ const WHITE = [255, 255, 255];
 const realSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export class Kit {
-  constructor(transport, { sleep = realSleep } = {}) {
+  // memoria: Map-like (get/set) pod id -> number, so each pod keeps its number across sessions.
+  constructor(transport, { sleep = realSleep, memoria = null } = {}) {
     this.transport = transport;
     this.sleep = sleep;
+    this.memoria = memoria;
     this.pods = new Map(); // n -> link
     this.listeners = { tap: [], disconnect: [] };
   }
@@ -29,7 +31,9 @@ export class Kit {
     if (this.size >= MAX_PODS) throw new Error('KIT_CHEIO');
     const link = await this.transport.pickAndConnect(options);
     if ([...this.pods.values()].some((l) => l.id === link.id)) throw new Error('POD_REPETIDO');
-    const n = this.nextNumber();
+    const preferido = options?.numero ?? this.memoria?.get(link.id);
+    const n = preferido >= 1 && preferido <= MAX_PODS && !this.pods.has(preferido) ? preferido : this.nextNumber();
+    this.memoria?.set(link.id, n);
     this.pods.set(n, link);
     link.onTap((tap) => this.emit('tap', n, tap));
     link.onDisconnect(() => {

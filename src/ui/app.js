@@ -19,7 +19,14 @@ const DESAFIOS_EM_BREVE = [
 
 // ---------- state ----------
 const transport = new WebBluetoothTransport();
-const kit = new Kit(transport);
+// Each pod keeps its number across sessions (pod id -> number in localStorage).
+const memoria = {
+  ler() { try { return JSON.parse(localStorage.getItem('pd-numeros') || '{}'); } catch { return {}; } },
+  get(id) { return this.ler()[id]; },
+  set(id, n) { try { localStorage.setItem('pd-numeros', JSON.stringify({ ...this.ler(), [id]: n })); } catch { /* ignore */ } },
+};
+const kit = new Kit(transport, { memoria });
+let aLigarConhecidos = false;
 let exercicio = carregar();
 let modo = 'solo';
 let pendente = null; // device picked but whose advertisement could not be read
@@ -59,7 +66,7 @@ for (const [titulo, sub] of DESAFIOS_EM_BREVE) {
   c.querySelector('.card-sub').textContent = sub;
   $('cards-desafios').append(c);
 }
-$('card-treino').onclick = () => { mostrar('treino'); atualizar(); };
+$('card-treino').onclick = () => { mostrar('treino'); atualizar(); ligarConhecidos(); };
 
 // ---------- kit ----------
 function msgKit(texto, erro = false) {
@@ -96,6 +103,33 @@ async function ligar(opcoes) {
 }
 
 $('btn-ligar').onclick = () => ligar();
+
+// Reconnect, without the chooser, every pod this site already knows and that is not in the kit.
+async function ligarConhecidos() {
+  if (aLigarConhecidos) return;
+  aLigarConhecidos = true;
+  const ligados = new Set([...kit.pods.values()].map((l) => l.id));
+  const lista = (await transport.conhecidos()).filter((d) => !ligados.has(d.id));
+  const falhas = [];
+  let novos = 0;
+  for (const device of lista) {
+    if (kit.size >= 6) break;
+    msgKit(`A ligar pods guardados… (${novos + falhas.length + 1}/${lista.length})`);
+    try {
+      await kit.addPod({ device });
+      novos++;
+    } catch {
+      falhas.push(memoria.get(device.id) ?? '?');
+    }
+    atualizar();
+  }
+  aLigarConhecidos = false;
+  if (falhas.length) {
+    msgKit(`${falhas.map((n) => `Pod ${n}`).join(', ')} não respondeu. Está ligado e perto? Toca nele e usa "Ligar pod".`, true);
+  } else if (novos) msgKit(`${novos} pod(s) ligados automaticamente.`);
+  if (novos) kit.numbers().forEach((n) => piscar(n));
+  atualizar();
+}
 $('btn-manual').onclick = () => {
   const hex = $('mfr-input').value.replace(/0x/gi, '').replace(/[^0-9a-f]/gi, '').slice(-10);
   if (hex.length < 10) return msgKit('Código inválido: faltam bytes (são precisos pelo menos 5).', true);
