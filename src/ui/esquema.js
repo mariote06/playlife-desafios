@@ -8,7 +8,7 @@ export const PRESETS = {
 const r2 = (v) => Math.round(v * 100) / 100;
 
 // Bases (0-3) are numbered after the targets and sit beside the client.
-const POS_BASES = { 1: [[0, 0.7]], 2: [[-0.5, 0.5], [0.5, 0.5]], 3: [[-0.6, 0.4], [0, 0.7], [0.6, 0.4]] };
+const POS_BASES = { 1: [[0, 0.8]], 2: [[-0.7, 0.4], [0.7, 0.4]], 3: [[-0.85, 0.2], [0, 0.85], [0.85, 0.2]] };
 
 export function disposicaoPreset(tipo, n, distanciaM, bases = 0) {
   let pts;
