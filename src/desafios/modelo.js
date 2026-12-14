@@ -23,6 +23,12 @@ export const PALETA = [
   { nome: 'Branco', rgb: [255, 255, 255] },
 ];
 
+export const STROOP = {
+  '': 'Desligado',
+  palavra: 'Toca na cor escrita (fundo engana)',
+  fundo: 'Toca na cor do fundo (palavra engana)',
+};
+
 export function pontuacoesPermitidas(acendimento) {
   return acendimento === 'um' ? ['toques_tempo', 'tempo_n', 'precisao'] : ['toques_tempo', 'tempo_n'];
 }
@@ -80,6 +86,8 @@ export function validarExercicio(e) {
   if (!(acendimento in ACENDIMENTOS)) erros.push('Modo de acender inválido');
   else if (!pontuacoesPermitidas(acendimento).includes(e.pontuacao)) erros.push('Pontuação não disponível neste modo');
   if (acendimento === 'cores' && pods.length < 2) erros.push('Cores precisa de pelo menos 2 pods');
+  if (e.stroop && !(e.stroop in STROOP)) erros.push('Opção Stroop inválida');
+  else if (e.stroop && acendimento !== 'cores') erros.push('Stroop só com "cor certa entre várias"');
   if (e.pontuacao === 'tempo_n' && e.intervalos.blocos !== 1) erros.push('Tempo para N toques usa 1 bloco');
   if (e.pontuacao === 'tempo_n' && !(e.nToques >= 1)) erros.push('Número de toques tem de ser pelo menos 1');
   if (e.pontuacao === 'precisao' && pods.length < 2) erros.push('Precisão precisa de pelo menos 2 pods');

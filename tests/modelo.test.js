@@ -80,3 +80,13 @@ test('duel only with one-at-a-time lighting', () => {
   e.acendimento = 'cores';
   assert.equal(validarDuelo(e), 'Duelo só com "um de cada vez"');
 });
+
+test('stroop only with colour choice', () => {
+  const e = comPods(4);
+  e.stroop = 'palavra';
+  assert.ok(validarExercicio(e).includes('Stroop só com "cor certa entre várias"'));
+  e.acendimento = 'cores';
+  assert.deepEqual(validarExercicio(e), []);
+  e.stroop = 'outra';
+  assert.ok(validarExercicio(e).includes('Opção Stroop inválida'));
+});

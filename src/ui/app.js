@@ -3,7 +3,7 @@ import { Kit } from '../pods/kit.js';
 import { WebBluetoothTransport } from '../pods/transport.js';
 import { Motor } from '../desafios/motor.js';
 import {
-  novoExercicio, validarExercicio, validarDuelo, PONTUACOES, ACENDIMENTOS, pontuacoesPermitidas, ordemSequencia,
+  novoExercicio, validarExercicio, validarDuelo, PONTUACOES, ACENDIMENTOS, STROOP, pontuacoesPermitidas, ordemSequencia,
 } from '../desafios/modelo.js';
 import { criarBiblioteca } from '../desafios/biblioteca.js';
 import { disposicaoPreset, desenharEsquema, PRESETS } from './esquema.js';
@@ -179,7 +179,8 @@ function resumo(ex) {
   const tempo = ex.pontuacao === 'tempo_n' ? `${ex.nToques} toques` : `${ex.intervalos.trabalhoS} s`;
   const blocos = ex.intervalos.blocos > 1 ? `${ex.intervalos.blocos} × ` : '';
   const duelo = modoDe(ex) === 'duelo' ? ' · duelo' : '';
-  return `${p} pods · ${ACENDIMENTOS[ex.acendimento || 'um']} · ${blocos}${tempo}${duelo}`;
+  const stroop = ex.stroop ? ' · Stroop' : '';
+  return `${p} pods · ${ACENDIMENTOS[ex.acendimento || 'um']} · ${blocos}${tempo}${duelo}${stroop}`;
 }
 
 function errosDe(ex) {
@@ -242,6 +243,7 @@ const sel = (id, opcoes, valor) => {
   $(id).replaceChildren(...opcoes.map(([v, t]) => new Option(t, v, false, String(v) === String(valor))));
 };
 sel('acendimento', Object.entries(ACENDIMENTOS), 'um');
+sel('stroop', Object.entries(STROOP), '');
 sel('nPods', [1, 2, 3, 4, 5, 6].map((n) => [n, `${n}`]), 3);
 sel('preset', Object.entries(PRESETS), 'leque');
 
@@ -252,6 +254,7 @@ function abrirEditor(ex) {
   $('nome').value = rascunho.nome;
   $('descricao').value = rascunho.descricao || '';
   $('acendimento').value = rascunho.acendimento;
+  $('stroop').value = rascunho.stroop || '';
   $('modo').value = rascunho.modo;
   $('trabalhoS').value = rascunho.intervalos.trabalhoS;
   $('nToques').value = rascunho.nToques;
@@ -277,6 +280,7 @@ function lerEditor() {
   rascunho.nome = $('nome').value.trim() || 'Sem nome';
   rascunho.descricao = $('descricao').value.trim();
   rascunho.acendimento = $('acendimento').value;
+  rascunho.stroop = rascunho.acendimento === 'cores' ? $('stroop').value || null : null;
   rascunho.modo = $('modo').value;
   rascunho.pontuacao = $('pontuacao').value;
   preencherPontuacoes();
@@ -302,6 +306,7 @@ function atualizarEditor() {
   $('blocos').disabled = tempoN;
   $('blocos').value = rascunho.intervalos.blocos;
   $('lbl-ordem').classList.toggle('hide', rascunho.acendimento !== 'sequencia');
+  $('lbl-stroop').classList.toggle('hide', rascunho.acendimento !== 'cores');
   if (rascunho.acendimento === 'sequencia') $('ordem').placeholder = `por omissão: ${ordemSequencia(rascunho).join(' ')}`;
   desenharEsquema($('esquema'), rascunho.disposicao);
   const erros = errosDe(rascunho);
@@ -309,7 +314,7 @@ function atualizarEditor() {
   $('btn-guardar').disabled = erros.length > 0;
 }
 
-['nome', 'descricao', 'acendimento', 'modo', 'pontuacao', 'trabalhoS', 'nToques', 'blocos', 'descansoS', 'nPods', 'preset', 'distancia', 'ordem']
+['nome', 'descricao', 'acendimento', 'stroop', 'modo', 'pontuacao', 'trabalhoS', 'nToques', 'blocos', 'descansoS', 'nPods', 'preset', 'distancia', 'ordem']
   .forEach((id) => $(id).addEventListener('change', () => { lerEditor(); atualizarEditor(); }));
 $('nome').addEventListener('input', () => { lerEditor(); atualizarEditor(); });
 
@@ -343,10 +348,11 @@ function mostrarAlvo(a) {
   $('alvo').classList.toggle('hide', !a);
   $('execucao').classList.toggle('com-alvo', !!a);
   if (!a) return;
-  const [r, g, b] = a.cor;
-  $('alvo').style.background = css(a.cor);
+  const fundo = a.fundo || a.cor;
+  const [r, g, b] = fundo;
+  $('alvo').style.background = css(fundo);
   $('alvo').style.color = 0.299 * r + 0.587 * g + 0.114 * b >= 140 ? '#111' : '#fff';
-  $('alvo-nome').textContent = a.nome;
+  $('alvo-nome').textContent = a.palavra || a.nome;
 }
 
 async function comecar(id) {

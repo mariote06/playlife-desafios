@@ -97,3 +97,47 @@ test('todos: all light, each tap clears one, then all relight', async () => {
   await clock.advance(30000);
   assert.equal((await fim).pontuacao, 4);
 });
+
+test('stroop palavra: the word names the target, the background is another lit colour', async () => {
+  const { clock, kit, motor } = setup({ acendimento: 'cores', stroop: 'palavra' });
+  const alvos = [];
+  motor.on('alvo', (a) => alvos.push(a));
+  const fim = motor.iniciar();
+  await clock.advance(3000);
+  for (let i = 0; i < 20; i++) {
+    const a = alvos.at(-1);
+    assert.equal(a.palavra, a.nome);
+    assert.notEqual(a.fundo.join(), a.cor.join());
+    assert.equal(kit.litWith(a.fundo).length, 1, 'background colour is on another pod');
+    kit.tap(kit.litWith(a.cor)[0], 0x21, 300);
+    await clock.advance(10);
+  }
+  await clock.advance(30000);
+  assert.equal((await fim).pontuacao, 20);
+});
+
+test('stroop fundo: the background is the target, the word names another lit colour', async () => {
+  const { clock, kit, motor } = setup({ acendimento: 'cores', stroop: 'fundo' });
+  const alvos = [];
+  motor.on('alvo', (a) => alvos.push(a));
+  motor.iniciar();
+  await clock.advance(3000);
+  for (let i = 0; i < 20; i++) {
+    const a = alvos.at(-1);
+    assert.equal(a.fundo.join(), a.cor.join());
+    assert.notEqual(a.palavra, a.nome);
+    assert.ok(PALETA.some((p) => p.nome === a.palavra && kit.litWith(p.rgb).length === 1));
+    kit.tap(kit.litWith(a.cor)[0], 0x21, 300);
+    await clock.advance(10);
+  }
+});
+
+test('without stroop, word and background both show the target', async () => {
+  const { clock, motor } = setup({ acendimento: 'cores' });
+  let a;
+  motor.on('alvo', (x) => { a = x; });
+  motor.iniciar();
+  await clock.advance(3000);
+  assert.equal(a.palavra, a.nome);
+  assert.equal(a.fundo.join(), a.cor.join());
+});

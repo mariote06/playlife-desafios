@@ -242,6 +242,32 @@ async def main():
         await pg.screenshot(path=str(ROOT / 'test-results' / 'cores.png'))
         await pg.click('#btn-config')
 
+        # Stroop: word says the target, background shows another colour
+        rgb_css = {'Verde': 'rgb(0, 255, 0)', 'Vermelho': 'rgb(255, 0, 0)', 'Azul': 'rgb(0, 0, 255)', 'Amarelo': 'rgb(255, 200, 0)', 'Roxo': 'rgb(160, 0, 255)', 'Branco': 'rgb(255, 255, 255)'}
+        await pg.click(ex('exemplo-5-direcoes') + ' .editar')
+        check('stroop option visible for colour choice', await pg.is_visible('#stroop'))
+        await pg.select_option('#stroop', 'palavra')
+        await pg.click('#btn-guardar')
+        await pg.wait_for_selector('#treino', state='visible')
+        await pg.click(ex('exemplo-5-direcoes') + ' .comecar')
+        await pg.wait_for_timeout(3300)
+        certos = 0
+        for i in range(3):
+            nome = (await pg.inner_text('#alvo-nome')).strip()
+            fundo = await pg.evaluate("getComputedStyle(document.getElementById('alvo')).backgroundColor")
+            check(f'stroop round {i}: background differs from the word', fundo != rgb_css[nome], f'{nome} / {fundo}')
+            await pg.evaluate(f"__devices.find(d => d.gatt.connected && d.lit && d.color.join() === '{gbr[nome]}').tap(350)")
+            certos += 1
+            await pg.wait_for_timeout(150)
+        await pg.screenshot(path=str(ROOT / 'test-results' / 'stroop.png'))
+        await pg.wait_for_selector('#resultado', state='visible', timeout=10000)
+        check('stroop: tapping the written colour scores', await pg.inner_text('#res-pontuacao') == str(certos), await pg.inner_text('#res-pontuacao'))
+        await pg.click('#btn-config')
+        await pg.click(ex('exemplo-5-direcoes') + ' .editar')
+        await pg.select_option('#acendimento', 'um')
+        check('stroop hidden outside colour choice', not await pg.is_visible('#stroop'))
+        await pg.click('#btn-cancelar')
+
         # Library: duplicate, delete with confirmation, create new
         await pg.click(ex('exemplo-sprint') + ' .duplicar')
         check('duplicate adds a copy', await pg.locator('#biblioteca .exercicio').count() == 7)

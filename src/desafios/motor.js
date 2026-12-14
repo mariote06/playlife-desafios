@@ -117,7 +117,16 @@ export class Motor {
     const n = this.escolherPod(anterior != null ? [anterior] : []);
     this.alvo = { n, distrator: false };
     const c = this.ronda.get(n);
-    this.emit('alvo', { cor: c.rgb, nome: c.nome });
+    // Stroop: the decoy is the colour of another lit pod.
+    const outros = this.layout.filter((x) => x !== n);
+    const engano = this.ronda.get(outros[Math.floor(this.rng() * outros.length)]);
+    const stroop = this.ex.stroop;
+    this.emit('alvo', {
+      cor: c.rgb,
+      nome: c.nome,
+      palavra: stroop === 'fundo' ? engano.nome : c.nome,
+      fundo: stroop === 'palavra' ? engano.rgb : c.rgb,
+    });
   }
 
   acenderSequencia() {
