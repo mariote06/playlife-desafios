@@ -166,3 +166,9 @@ export class Motor {
     this.resolve(resultado);
   }
 }
+
+export function validarDuelo(ex) {
+  if (ex.pontuacao !== 'toques_tempo') return 'Duelo só com "mais toques em tempo fixo"';
+  if (ex.disposicao.pods.length < 3) return 'Duelo precisa de pelo menos 3 pods';
+  return null;
+}
