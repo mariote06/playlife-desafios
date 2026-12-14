@@ -26,7 +26,7 @@ Os outros tipos de desafio (força, repetições máximas, ergómetros, ergathlo
 - Ligação Bluetooth aos ergómetros (Concept2 PM5, Echo Bike FTMS, etc.). Fica para a v2; na v1 o TEF escreve o resultado.
 - Classificação de duelos (ranking ELO ou similar).
 - Apps de loja (App Store / Play Store).
-- Integração com o PlayRide além da conta de cliente partilhada.
+- Qualquer integração com o PlayRide (contas, medalhas, dados).
 
 ## 4. Anti-objetivos (falha mesmo que funcione)
 
@@ -56,7 +56,7 @@ Browsers:
 Outras restrições:
 - Os TEF usam Android e iPhone.
 - **Um kit de 6 pods**, usado por um TEF de cada vez (sem necessidade de separar kits).
-- **Dados no Firebase, no mesmo projeto do PlayRide** (`perfil-de-aula`), para a conta de cliente partilhada. Decisão do Mário (exceção à regra geral Go/Rust + PostgreSQL).
+- **Dados num projeto Firebase próprio: `playlife-desafios`** (plano Spark, sem Google Analytics). Isolado do PlayRide: regras, dados e quotas separados. Decisão do Mário (exceção à regra geral Go/Rust + PostgreSQL).
 - Repositório: `mariote06/playlife-desafios`. Página de teste publicada em GitHub Pages.
 
 ## 6. Abordagens consideradas
@@ -76,7 +76,7 @@ Escolha: **A**, com a camada Bluetooth isolada atrás de uma interface (`PodTran
 - **Administrador** (Mário): cria/edita desafios, níveis, TEF; vê tudo.
 - **TEF**: corre desafios e grava resultados; não edita o catálogo.
 - **Cliente**: vê catálogo, escolhe desafios, vê os seus resultados e as classificações; nunca grava resultados.
-- **Conta de cliente partilhada com o PlayRide** (o mesmo perfil e PIN). *Decisão do Claude, não contestada.*
+- **Contas de cliente próprias desta app** (PIN próprio), separadas do PlayRide. Juntar as duas num perfil único fica para mais tarde, por migração ou ponte entre projetos. *Decisão do Mário.*
 
 ### O desafio
 Um desafio tem:
@@ -102,7 +102,7 @@ Cliente, desafio (e versão), modo (solo/duelo, adversário), pontuação, bloco
 
 ## 8. Deixado ao construtor
 
-- Estrutura de dados no Firebase (coleções próprias, sem mexer nas do PlayRide além da ficha de cliente partilhada) e regras de segurança (respeitando os papéis acima).
+- Estrutura de dados no Firebase e regras de segurança (respeitando os papéis acima).
 - Ecrãs e navegação, no estilo visual do PlayRide.
 - Ligação a vários pods em sequência no Web Bluetooth (um `requestDevice` por pod) e reconexão quando um cai a meio.
 - Como o cliente obtém acesso (proposta: o TEF cria a ficha — nome, sexo, ano de nascimento para o escalão — e dá o PIN).
