@@ -1,6 +1,6 @@
 # Playlife Desafios — desenho (v1: BlazePods no treino personalizado)
 
-Data: 2026-12-14 · Autor do pedido: Mário Teixeira · Estado: para aprovação
+Data: 2026-12-14 · Autor do pedido: Mário Teixeira · Estado: para aprovação (perguntas do construtor respondidas)
 
 ## 1. Intenção
 
@@ -55,6 +55,8 @@ Browsers:
 
 Outras restrições:
 - Os TEF usam Android e iPhone.
+- **Um kit de 6 pods**, usado por um TEF de cada vez (sem necessidade de separar kits).
+- **Dados no Firebase, no mesmo projeto do PlayRide** (`perfil-de-aula`), para a conta de cliente partilhada. Decisão do Mário (exceção à regra geral Go/Rust + PostgreSQL).
 - Repositório: `mariote06/playlife-desafios`. Página de teste publicada em GitHub Pages.
 
 ## 6. Abordagens consideradas
@@ -100,7 +102,7 @@ Cliente, desafio (e versão), modo (solo/duelo, adversário), pontuação, bloco
 
 ## 8. Deixado ao construtor
 
-- Estrutura de dados no Firebase e regras de segurança (respeitando os papéis acima).
+- Estrutura de dados no Firebase (coleções próprias, sem mexer nas do PlayRide além da ficha de cliente partilhada) e regras de segurança (respeitando os papéis acima).
 - Ecrãs e navegação, no estilo visual do PlayRide.
 - Ligação a vários pods em sequência no Web Bluetooth (um `requestDevice` por pod) e reconexão quando um cai a meio.
 - Como o cliente obtém acesso (proposta: o TEF cria a ficha — nome, sexo, ano de nascimento para o escalão — e dá o PIN).
