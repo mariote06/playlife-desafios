@@ -153,7 +153,7 @@ async def main():
         await pg.click('#btn-comecar')
         await pg.wait_for_timeout(3300)
         check('duel shows blue and orange score boxes', await pg.locator('#placar .caixa.a').count() == 1 and await pg.locator('#placar .caixa.b').count() == 1)
-        lit = await pg.evaluate("__devices.filter(d => d.lit && d.offOnTap).map(d => d.color.join())")
+        lit = await pg.evaluate("__devices.filter(d => d.gatt.connected && d.lit && d.offOnTap).map(d => d.color.join())")
         check('duel lights one pod per player', sorted(lit) == ['120,255,0', '90,0,255'], str(lit))
         await pg.evaluate("__devices.find(d => d.lit && d.color.join() === '120,255,0').tap(300)")
         await pg.wait_for_selector('#resultado', state='visible', timeout=8000)

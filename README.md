@@ -2,7 +2,22 @@
 
 Plataforma de desafios da Playlife Fitness Center: os clientes escolhem desafios (BlazePods, RM, ergómetros, ergathlon) e os TEF conduzem e registam os resultados.
 
-Estado: em desenho. Primeira versão focada nos desafios BlazePod para treino personalizado.
+Estado: app de treino com BlazePods a funcionar; desafios aparecem como "Em breve".
+
+## App
+
+https://mariote06.github.io/playlife-desafios/
+
+1. No Android, no Chrome: ativa `chrome://flags/#enable-experimental-web-platform-features` e reinicia o Chrome.
+2. Fecha a app oficial BlazePod (o pod só aceita 1 ligação).
+3. Treino com BlazePods → **Ligar pod** uma vez por pod (o pod pisca a laranja ao ligar) → **Identificar pods** (o pod n pisca n vezes) → escolhe o exercício → **Começar**.
+
+Exercícios: mais toques em tempo fixo, menor tempo para N toques, precisão (verde/vermelho), blocos de trabalho/descanso, duelo (azul vs laranja).
+
+## Testes
+
+- `npm test` — protocolo, kit, motor, duelo, esquema (Node 20+).
+- `python3 -I tests/e2e/test_app.py` — app completa com Bluetooth simulado (Python Playwright + Chromium).
 
 ## Página de teste BlazePod
 
