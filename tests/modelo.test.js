@@ -38,3 +38,45 @@ test('direction of score', () => {
   assert.equal(sentido({ pontuacao: 'tempo_n' }), 'menor');
 });
 test('pods needed equals layout size', () => assert.equal(podsNecessarios(comPods(5)), 5));
+
+import { pontuacoesPermitidas, ordemSequencia, validarDuelo, ACENDIMENTOS, PALETA } from '../src/desafios/modelo.js';
+
+test('new exercise has id, description and lighting mode', () => {
+  const e = novoExercicio();
+  assert.match(e.id, /^ex-/);
+  assert.equal(e.descricao, '');
+  assert.equal(e.acendimento, 'um');
+  assert.notEqual(novoExercicio().id, e.id);
+});
+test('four lighting modes with Portuguese labels', () => {
+  assert.deepEqual(Object.keys(ACENDIMENTOS), ['um', 'cores', 'sequencia', 'todos']);
+  assert.equal(PALETA.length, 6);
+  assert.deepEqual(PALETA[0], { nome: 'Verde', rgb: [0, 255, 0] });
+});
+test('scoring allowed per mode', () => {
+  assert.deepEqual(pontuacoesPermitidas('um'), ['toques_tempo', 'tempo_n', 'precisao']);
+  assert.deepEqual(pontuacoesPermitidas('cores'), ['toques_tempo', 'tempo_n']);
+  const e = comPods(3);
+  e.acendimento = 'todos';
+  e.pontuacao = 'precisao';
+  assert.ok(validarExercicio(e).includes('Pontuação não disponível neste modo'));
+});
+test('cores needs at least 2 pods', () => {
+  const e = comPods(1);
+  e.acendimento = 'cores';
+  assert.ok(validarExercicio(e).includes('Cores precisa de pelo menos 2 pods'));
+});
+test('sequence order: custom when valid, else 1..n', () => {
+  const e = comPods(4);
+  e.acendimento = 'sequencia';
+  assert.deepEqual(ordemSequencia(e), [1, 2, 3, 4]);
+  e.sequencia = [1, 3, 2, 4, 3];
+  assert.deepEqual(ordemSequencia(e), [1, 3, 2, 4, 3]);
+  e.sequencia = [1, 6];
+  assert.deepEqual(ordemSequencia(e), [1, 2, 3, 4]);
+});
+test('duel only with one-at-a-time lighting', () => {
+  const e = comPods(3);
+  e.acendimento = 'cores';
+  assert.equal(validarDuelo(e), 'Duelo só com "um de cada vez"');
+});
