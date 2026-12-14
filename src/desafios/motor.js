@@ -1,4 +1,4 @@
-import { PALETA, ordemSequencia } from './modelo.js';
+import { PALETA, ordemSequencia, podsAlvo, podsBase } from './modelo.js';
 
 // Runs one BlazePod attempt: countdown, work/rest blocks, lighting and scoring.
 const realClock = {
@@ -10,6 +10,7 @@ const realClock = {
 const CONTAGEM_MS = 3000;
 const LIMITE_TEMPO_N_MS = 120000;
 const OFF = [0, 0, 0];
+const BRANCO = [255, 255, 255];
 
 export class Motor {
   constructor({ kit, exercicio, clock = realClock, rng = Math.random, duelo = null }) {
@@ -18,10 +19,13 @@ export class Motor {
     this.clock = clock;
     this.rng = rng;
     this.duelo = duelo;
-    this.layout = exercicio.disposicao.pods.map((p) => p.n);
+    this.layout = podsAlvo(exercicio); // target pods
+    this.bases = podsBase(exercicio);
     this.acendimento = exercicio.acendimento || 'um';
+    this.apagar = exercicio.apagar || 'toque';
+    this.delayMs = (exercicio.delayS || 3) * 1000;
     this.ordem = ordemSequencia(exercicio);
-    this.listeners = { estado: [], toque: [], alvo: [] };
+    this.listeners = { estado: [], toque: [], alvo: [], base: [] };
     this.timers = new Set();
     this.fase = 'parado';
     this.acabou = false;
@@ -49,6 +53,7 @@ export class Motor {
     this.toques = [];
     this.blocos = [];
     this.bloco = 0;
+    this.falhados = 0;
     this.promise = new Promise((resolve) => { this.resolve = resolve; });
     this.setFase('contagem', { duracaoMs: CONTAGEM_MS });
     this.after(CONTAGEM_MS, () => this.iniciarBloco());
@@ -60,7 +65,8 @@ export class Motor {
   iniciarBloco() {
     this.bloco++;
     this.inicioBloco = this.clock.now();
-    this.atual = { pontuacao: 0, acertos: 0, erros: 0 };
+    this.atual = { pontuacao: 0, acertos: 0, erros: 0, falhados: 0 };
+    this.aguardaBase = false;
     this.jogadores = this.duelo ? this.duelo.cores.map((cor) => ({ cor, pod: null, pontos: 0 })) : null;
     const { trabalhoS } = this.ex.intervalos;
     const tempoN = this.ex.pontuacao === 'tempo_n';
@@ -73,6 +79,8 @@ export class Motor {
 
   fimBloco() {
     this.cancel(this.distratorTimer);
+    this.cancel(this.delayTimer);
+    this.aguardaBase = false;
     this.alvo = null;
     this.ronda = null;
     this.restantes = null;
@@ -98,10 +106,39 @@ export class Motor {
   }
 
   acender() {
-    if (this.acendimento === 'cores') return this.acenderCores();
-    if (this.acendimento === 'sequencia') return this.acenderSequencia();
-    if (this.acendimento === 'todos') return this.acenderTodos();
-    return this.acenderUm();
+    if (this.acendimento === 'cores') this.acenderCores();
+    else if (this.acendimento === 'sequencia') this.acenderSequencia();
+    else if (this.acendimento === 'todos') return this.acenderTodos();
+    else this.acenderUm();
+    this.armarDelay();
+  }
+
+  // Lights-out by delay: the target goes out after delayMs; untouched = missed.
+  armarDelay() {
+    this.tocado = false;
+    if (this.apagar === 'toque' || !this.alvo || this.alvo.distrator) return;
+    const alvo = this.alvo;
+    this.delayTimer = this.after(this.delayMs, () => {
+      if (!this.tocado) { this.atual.falhados++; this.falhados++; }
+      if (this.acendimento !== 'cores') this.kit.setColor(alvo.n, OFF);
+      this.depoisDoAlvo();
+    });
+  }
+
+  // After a target: back to base (all bases lit white, any one counts) or straight to the next target.
+  depoisDoAlvo() {
+    if (!this.bases.length) return this.acender();
+    this.alvo = { n: this.alvo?.n, distrator: false, passado: true };
+    this.aguardaBase = true;
+    this.bases.forEach((n) => this.kit.setColor(n, BRANCO, { offOnTap: true }));
+    this.emit('base', { aguardar: true });
+  }
+
+  voltouBase(n) {
+    this.aguardaBase = false;
+    this.bases.filter((b) => b !== n).forEach((b) => this.kit.setColor(b, OFF));
+    this.emit('base', { aguardar: false });
+    this.acender();
   }
 
   // Every pod lit in a distinct colour; the target colour is announced on screen.
@@ -133,7 +170,7 @@ export class Motor {
     this.passo = (this.passo ?? -1) + 1;
     const n = this.ordem[this.passo % this.ordem.length];
     this.alvo = { n, distrator: false };
-    this.kit.setColor(n, this.ex.corAlvo, { offOnTap: true });
+    this.kit.setColor(n, this.ex.corAlvo, { offOnTap: this.apagar !== 'delay' });
   }
 
   acenderTodos() {
@@ -148,7 +185,7 @@ export class Motor {
     const n = this.escolherPod(anterior != null ? [anterior] : []);
     const distrator = this.ex.pontuacao === 'precisao' && this.rng() < this.ex.ratioDistrator;
     this.alvo = { n, distrator };
-    this.kit.setColor(n, distrator ? this.ex.corDistrator : this.ex.corAlvo, { offOnTap: true });
+    this.kit.setColor(n, distrator ? this.ex.corDistrator : this.ex.corAlvo, { offOnTap: distrator || this.apagar !== 'delay' });
     if (distrator) {
       this.distratorTimer = this.after(this.ex.distratorMs, () => {
         this.kit.setColor(n, OFF);
@@ -168,6 +205,11 @@ export class Motor {
     if (this.fase !== 'trabalho' || !tap.lit) return;
     const t = Math.round(this.clock.now() - this.inicioBloco);
     if (this.jogadores) return this.onTapDuelo(n, tap, t);
+    if (this.aguardaBase) {
+      if (this.bases.includes(n)) this.voltouBase(n);
+      return;
+    }
+    if (this.tocado && this.apagar === 'delay') return; // counted once; waits for the delay
     let acerto;
     if (this.acendimento === 'todos') {
       if (!this.restantes?.has(n)) return;
@@ -184,9 +226,12 @@ export class Motor {
     const toque = { n, ms: tap.elapsedMs, acerto, t, bloco: this.bloco };
     this.toques.push(toque);
     this.emit('toque', toque);
+    this.tocado = true;
     if (this.ex.pontuacao === 'tempo_n' && this.atual.acertos >= this.ex.nToques) return this.fimBloco();
-    if (this.acendimento === 'todos' && this.restantes.size > 0) return;
-    this.acender();
+    if (this.acendimento === 'todos') return this.restantes.size > 0 ? undefined : this.acender();
+    if (this.apagar === 'delay' && !this.alvo.distrator) return;
+    this.cancel(this.delayTimer);
+    this.depoisDoAlvo();
   }
 
   onTapDuelo(n, tap, t) {
@@ -217,6 +262,7 @@ export class Motor {
       blocos: this.blocos,
       toques: this.toques,
       erros: this.toques.filter((x) => !x.acerto).length,
+      falhados: this.falhados,
       mediaMs: acertos.length ? acertos.reduce((s, x) => s + x.ms, 0) / acertos.length : null,
     };
     if (this.duelo) {
