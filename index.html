@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f2226">
+<title>Playlife Desafios</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="topo">
+  <button id="btn-voltar" class="voltar hide" aria-label="Voltar">‹</button>
+  <h1>Playlife <span>Desafios</span></h1>
+</header>
+
+<main>
+  <!-- Início -->
+  <section id="inicio" class="ecra">
+    <h2>Treino</h2>
+    <div class="cards">
+      <button id="card-treino" class="card ativo">
+        <span class="card-icone">●</span>
+        <span class="card-titulo">Treino com BlazePods</span>
+        <span class="card-sub">Liga o kit, escolhe o exercício e mede a reação</span>
+      </button>
+    </div>
+    <h2>Desafios</h2>
+    <div class="cards" id="cards-desafios"></div>
+  </section>
+
+  <!-- Treino: kit + exercício -->
+  <section id="treino" class="ecra hide">
+    <div class="painel">
+      <h3>1 · Kit de pods</h3>
+      <div class="linha">
+        <button id="btn-ligar" class="primario">Ligar pod</button>
+        <button id="btn-identificar" disabled>Identificar pods</button>
+      </div>
+      <div id="kit-msg" class="msg"></div>
+      <ul id="lista-pods"></ul>
+      <div id="manual" class="hide">
+        <p class="nota">Este browser não deu o código do pod. Na app <b>nRF Connect</b>, toca no pod e copia a linha <i>Manufacturer data</i>. No Android, ativa também <code>chrome://flags/#enable-experimental-web-platform-features</code> para não precisares disto.</p>
+        <div class="linha">
+          <input id="mfr-input" type="text" inputmode="text" placeholder="ex.: 0xAD01654AEFB9" autocomplete="off">
+          <button id="btn-manual">Ligar</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="painel">
+      <h3>2 · Exercício</h3>
+      <div class="grelha">
+        <label>Modo
+          <select id="modo"><option value="solo">Individual</option><option value="duelo">Duelo (2 atletas)</option></select>
+        </label>
+        <label>Pontuação
+          <select id="pontuacao"></select>
+        </label>
+        <label id="lbl-trabalho">Tempo de trabalho (s)
+          <input id="trabalhoS" type="number" min="1" max="600" step="1">
+        </label>
+        <label id="lbl-ntoques" class="hide">Nº de toques
+          <input id="nToques" type="number" min="1" max="200" step="1">
+        </label>
+        <label>Blocos
+          <input id="blocos" type="number" min="1" max="20" step="1">
+        </label>
+        <label>Descanso (s)
+          <input id="descansoS" type="number" min="0" max="600" step="1">
+        </label>
+        <label>Nº de pods
+          <select id="nPods"></select>
+        </label>
+        <label>Disposição
+          <select id="preset"></select>
+        </label>
+        <label>Distância (m)
+          <input id="distancia" type="number" min="0.5" max="20" step="0.5">
+        </label>
+      </div>
+      <svg id="esquema" class="esquema" role="img" aria-label="Esquema da disposição dos pods"></svg>
+    </div>
+
+    <div class="rodape">
+      <div id="erros" class="msg erro"></div>
+      <div id="motivo-bloqueio" class="msg"></div>
+      <button id="btn-comecar" class="primario grande" disabled>Começar</button>
+    </div>
+  </section>
+
+  <!-- Execução -->
+  <section id="execucao" class="ecra hide">
+    <div id="fase" class="fase">Prepara…</div>
+    <div id="tempo" class="tempo">3</div>
+    <div id="bloco" class="bloco"></div>
+    <div id="placar" class="placar"></div>
+    <div id="ultimo" class="ultimo"></div>
+    <button id="btn-parar" class="grande">Parar</button>
+  </section>
+
+  <!-- Resultado -->
+  <section id="resultado" class="ecra hide">
+    <div id="res-estado" class="res-estado"></div>
+    <div class="res-pontos"><span id="res-pontuacao">0</span><small id="res-unidade"></small></div>
+    <div id="res-detalhe" class="res-detalhe"></div>
+    <div class="linha">
+      <button id="btn-repetir" class="primario">Repetir</button>
+      <button id="btn-config">Alterar exercício</button>
+      <button id="btn-inicio">Início</button>
+    </div>
+  </section>
+</main>
+
+<script type="module" src="src/ui/app.js"></script>
+</body>
+</html>

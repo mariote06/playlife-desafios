@@ -1,0 +1,176 @@
+"""End-to-end test of the training app with a simulated Web Bluetooth.
+
+Run: python3 -I tests/e2e/test_app.py   (needs Python Playwright with Chromium)
+Serves the repo over http://localhost so ES modules load.
+"""
+import asyncio
+import functools
+import http.server
+import pathlib
+import sys
+import threading
+
+from playwright.async_api import async_playwright
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+
+MOCK = r"""
+(() => {
+  const COMPANY = 0x09D7;
+  window.__devices = [];
+  window.__noAds = false;
+  window.__writes = [];
+  let seq = 0;
+  function makeDevice() {
+    const idx = seq++;
+    const dev = { id: 'dev-' + idx, name: 'BlazePod', lit: false, offOnTap: false, _l: {}, idx,
+      addEventListener(t, f) { (this._l[t] ||= []).push(f); },
+      removeEventListener(t, f) { this._l[t] = (this._l[t] || []).filter((x) => x !== f); },
+      fire(t, ev) { (this._l[t] || []).forEach((f) => f(ev)); },
+      async watchAdvertisements() {
+        if (window.__noAds) return;
+        setTimeout(() => this.fire('advertisementreceived', { manufacturerData: new Map([[COMPANY,
+          new DataView(new Uint8Array([0xAC, 0x01, 0x65, 0x4A, 0xEF, 0xB9 + idx]).buffer)]]) }), 50);
+      },
+    };
+    const tapChar = { _l: [], addEventListener(t, f) { this._l.push(f); }, async startNotifications() {} };
+    const chars = {
+      '6e400002-b5a3-f393-e0a9-e50e24dcca9e': { async writeValueWithResponse(v) { window.__writes.push(['auth', idx, [...v]]); } },
+      '50c912a2-4cb8-4c84-b745-0e58a0280cd6': { async writeValueWithoutResponse(v) {
+        const b = [...v]; window.__writes.push(['color', idx, b]);
+        dev.lit = b[0] + b[1] + b[2] > 0; dev.offOnTap = b[3] === 1; dev.color = b.slice(0, 3); } },
+      '50c9727e-4cb8-4c84-b745-0e58a0280cd6': tapChar,
+    };
+    dev.gatt = { connected: false,
+      async connect() { this.connected = true; return { getPrimaryService: async () => ({ getCharacteristic: async (c) => chars[c] }) }; },
+      disconnect() { this.connected = false; dev.fire('gattserverdisconnected', {}); } };
+    dev.tap = (ms = 300) => {
+      const b = new Uint8Array(8); b[0] = dev.lit ? (dev.offOnTap ? 0x25 : 0x21) : 0x00;
+      new DataView(b.buffer).setUint32(1, ms, true);
+      if (dev.lit && dev.offOnTap) dev.lit = false;
+      tapChar._l.forEach((f) => f({ target: { value: new DataView(b.buffer) } }));
+    };
+    window.__devices.push(dev);
+    return dev;
+  }
+  navigator.bluetooth = { requestDevice: async () => makeDevice() };
+  // GBR: green target = [255,0,0] in pod byte order
+  window.__tapTarget = () => { const d = window.__devices.find((x) => x.lit && x.color.join() === '255,0,0'); if (d) { d.tap(280); return true; } return false; };
+})();
+"""
+
+
+def serve():
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+    handler = functools.partial(Quiet, directory=str(ROOT))
+    srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+async def main():
+    srv = serve()
+    base = f'http://127.0.0.1:{srv.server_port}/index.html'
+    failures = []
+
+    def check(name, cond, info=''):
+        print(('ok   ' if cond else 'FAIL ') + name + (f'  ({info})' if info and not cond else ''))
+        if not cond:
+            failures.append(name)
+
+    async with async_playwright() as p:
+        b = await p.chromium.launch()
+        pg = await b.new_page(viewport={'width': 412, 'height': 915})
+        errors = []
+        pg.on('pageerror', lambda e: errors.append(str(e)))
+        await pg.add_init_script(MOCK)
+        await pg.goto(base)
+
+        # Home: training card + "Em breve" challenge cards
+        check('home shows training card', await pg.is_visible('#card-treino'))
+        n_soon = await pg.locator('.card.em-breve').count()
+        check('home shows >= 10 coming-soon cards', n_soon >= 10, str(n_soon))
+        await pg.locator('.card.em-breve').first.click()
+        check('coming-soon card does not navigate', await pg.is_visible('#inicio'))
+
+        await pg.click('#card-treino')
+        check('training screen opens', await pg.is_visible('#treino'))
+        check('start disabled with no pods', await pg.is_disabled('#btn-comecar'))
+        check('reason shown', 'Faltam 3 pods ligados (0/3)' in await pg.inner_text('#motivo-bloqueio'))
+
+        for _ in range(3):
+            await pg.click('#btn-ligar')
+            await pg.wait_for_timeout(300)
+        check('3 pods listed', await pg.locator('#lista-pods .pod').count() == 3)
+        auth = await pg.evaluate("__writes.filter(w => w[0]==='auth').length")
+        check('auth written to each pod', auth == 3, str(auth))
+        check('start enabled with 3 pods', not await pg.is_disabled('#btn-comecar'))
+
+        # Run a 5 s toques_tempo attempt, tapping the lit target every 300 ms
+        await pg.fill('#trabalhoS', '5')
+        await pg.dispatch_event('#trabalhoS', 'change')
+        await pg.click('#btn-comecar')
+        check('execution screen', await pg.is_visible('#execucao'))
+        hits = 0
+        for _ in range(40):
+            await pg.wait_for_timeout(250)
+            if await pg.is_visible('#resultado'):
+                break
+            if await pg.evaluate('__tapTarget()'):
+                hits += 1
+        await pg.wait_for_selector('#resultado', state='visible', timeout=10000)
+        score = int(await pg.inner_text('#res-pontuacao'))
+        check('score equals hits made', score == hits and hits > 0, f'score={score} hits={hits}')
+        check('state concluded', 'Concluída' in await pg.inner_text('#res-estado'))
+        await pg.screenshot(path=str(ROOT / 'test-results' / 'resultado.png'), full_page=True)
+
+        # Interrupted attempt: pod 2 disconnects
+        await pg.click('#btn-repetir')
+        await pg.wait_for_timeout(4000)
+        await pg.evaluate('__devices[1].gatt.disconnect()')
+        await pg.wait_for_selector('#resultado', state='visible', timeout=5000)
+        check('interrupted state shown', 'Interrompida' in await pg.inner_text('#res-estado'))
+        check('reason names pod 2', 'Pod 2 desligou-se' in await pg.inner_text('#res-estado'))
+
+        # Reconnect into slot 2 via manual data when ads are unavailable
+        await pg.click('#btn-config')
+        await pg.evaluate('window.__noAds = true')
+        await pg.click('#btn-ligar')
+        await pg.wait_for_selector('#manual', state='visible', timeout=15000)
+        await pg.fill('#mfr-input', '0x09D7 0xAD01654AEFB9')
+        await pg.click('#btn-manual')
+        await pg.wait_for_timeout(300)
+        check('manual connect fills the kit again', await pg.locator('#lista-pods .pod').count() == 3)
+        nums = await pg.locator('#lista-pods .pod .num').all_inner_texts()
+        check('reconnected pod takes number 2', sorted(nums) == ['1', '2', '3'], str(nums))
+
+        # Duel needs 3+ pods and toques_tempo
+        await pg.select_option('#modo', 'duelo')
+        await pg.fill('#trabalhoS', '4')
+        await pg.dispatch_event('#trabalhoS', 'change')
+        await pg.click('#btn-comecar')
+        await pg.wait_for_timeout(3300)
+        check('duel shows blue and orange score boxes', await pg.locator('#placar .caixa.a').count() == 1 and await pg.locator('#placar .caixa.b').count() == 1)
+        lit = await pg.evaluate("__devices.filter(d => d.lit && d.offOnTap).map(d => d.color.join())")
+        check('duel lights one pod per player', sorted(lit) == ['120,255,0', '90,0,255'], str(lit))
+        await pg.evaluate("__devices.find(d => d.lit && d.color.join() === '120,255,0').tap(300)")
+        await pg.wait_for_selector('#resultado', state='visible', timeout=8000)
+        check('duel result names blue as winner', (await pg.inner_text('#res-pontuacao')) == '1–0' and 'Azul' in await pg.inner_text('#res-unidade'))
+        await pg.click('#btn-config')
+        await pg.select_option('#pontuacao', 'tempo_n')
+        check('duel + tempo_n blocked', 'Duelo só com' in await pg.inner_text('#erros'))
+        check('start disabled on invalid config', await pg.is_disabled('#btn-comecar'))
+
+        await pg.screenshot(path=str(ROOT / 'test-results' / 'treino.png'), full_page=True)
+        check('no page errors', not errors, '; '.join(errors))
+        await b.close()
+    srv.shutdown()
+    print(f'\n{"PASS" if not failures else "FAIL"}: {len(failures)} failure(s)')
+    sys.exit(1 if failures else 0)
+
+
+if __name__ == '__main__':
+    (ROOT / 'test-results').mkdir(exist_ok=True)
+    asyncio.run(main())
