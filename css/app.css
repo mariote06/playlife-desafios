@@ -66,8 +66,17 @@ textarea { font: inherit; background: #1a1d20; color: var(--txt); border: 1px so
 .exercicio .acoes button { padding: 8px 10px; font-size: 13px; }
 .exercicio .acoes .comecar { background: var(--acc); color: #111; font-weight: 600; flex: 1; }
 .exercicio .acoes .apagar.confirmar { background: var(--err); color: #fff; }
-.alvo { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 0 0 16px; }
-.alvo span { width: 72px; height: 72px; border-radius: 50%; border: 3px solid #fff3; }
-.alvo b { font-size: 34px; }
+.alvo { position: fixed; left: 0; right: 0; bottom: 0; height: 75vh; height: 75dvh; z-index: 3;
+  display: flex; align-items: center; justify-content: center; border-radius: 24px 24px 0 0; }
+.alvo span { display: none; }
+.alvo b { font-size: clamp(48px, 16vw, 120px); font-weight: 800; letter-spacing: .02em; }
+/* While a target colour is shown, the rest of the run screen fits in the top quarter. */
+#execucao.com-alvo { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; padding-top: 6px; text-align: left; }
+#execucao.com-alvo .fase, #execucao.com-alvo .bloco, #execucao.com-alvo .ultimo, #execucao.com-alvo .som { display: none; }
+#execucao.com-alvo .tempo { font-size: 56px; }
+#execucao.com-alvo .placar { margin: 0; justify-content: center; }
+#execucao.com-alvo .placar .caixa { padding: 4px 12px; min-width: 0; }
+#execucao.com-alvo .placar .caixa b { font-size: 26px; }
+#execucao.com-alvo #btn-parar { width: auto; padding: 12px 16px; font-size: 15px; }
 #editor .rodape .linha button { flex: 1; }
 .som { margin-top: 12px; background: none; color: var(--dim); font-size: 14px; }

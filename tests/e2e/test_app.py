@@ -226,6 +226,10 @@ async def main():
         await pg.wait_for_timeout(3300)
         gbr = {'Verde': '255,0,0', 'Vermelho': '0,0,255', 'Azul': '0,255,0', 'Amarelo': '200,0,255', 'Roxo': '0,255,160', 'Branco': '255,255,255'}
         check('target colour shown', await pg.is_visible('#alvo'))
+        caixa = await pg.locator('#alvo').bounding_box()
+        check('target colour fills >= 3/4 of the screen height', caixa and caixa['height'] >= 0.75 * 915 - 1, str(caixa))
+        check('target colour spans the screen width', caixa and caixa['width'] >= 412 - 2, str(caixa))
+        await pg.screenshot(path=str(ROOT / 'test-results' / 'alvo.png'))
         for i in range(4):
             nome = (await pg.inner_text('#alvo-nome')).strip()
             certo = i != 2

@@ -338,6 +338,17 @@ function placar(ex, acertos, erros) {
   }
 }
 
+// Target colour fills the bottom 3/4 of the screen; text dark on light colours.
+function mostrarAlvo(a) {
+  $('alvo').classList.toggle('hide', !a);
+  $('execucao').classList.toggle('com-alvo', !!a);
+  if (!a) return;
+  const [r, g, b] = a.cor;
+  $('alvo').style.background = css(a.cor);
+  $('alvo').style.color = 0.299 * r + 0.587 * g + 0.114 * b >= 140 ? '#111' : '#fff';
+  $('alvo-nome').textContent = a.nome;
+}
+
 async function comecar(id) {
   const ex = biblioteca.obter(id);
   if (!ex) return desenharTreino();
@@ -356,7 +367,7 @@ async function comecar(id) {
   let estado = null;
   placar(ex, acertos, 0);
   $('ultimo').textContent = '';
-  $('alvo').classList.add('hide');
+  mostrarAlvo(null);
   motor.on('estado', (e) => {
     estado = e;
     som.fase(e);
@@ -364,13 +375,9 @@ async function comecar(id) {
     $('fase').textContent = nomes[e.fase];
     $('fase').className = `fase ${e.fase}`;
     $('bloco').textContent = e.bloco && e.blocos > 1 ? `Bloco ${e.bloco} de ${e.blocos}` : '';
-    if (e.fase !== 'trabalho') $('alvo').classList.add('hide');
+    if (e.fase !== 'trabalho') mostrarAlvo(null);
   });
-  motor.on('alvo', (a) => {
-    $('alvo-cor').style.background = css(a.cor);
-    $('alvo-nome').textContent = a.nome;
-    $('alvo').classList.remove('hide');
-  });
+  motor.on('alvo', (a) => mostrarAlvo(a));
   motor.on('toque', (t) => {
     if (t.acerto) acertos[t.jogador || 0]++; else erros++;
     placar(ex, acertos, erros);
