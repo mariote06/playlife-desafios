@@ -12,6 +12,17 @@ import { COMPANY_ID, UUID, computeAuthPayload, decodeTap } from './protocol.js';
  * @property {() => Promise<void>} disconnect
  */
 
+// Chrome rejects a GATT write while another is in progress on the same device,
+// so each pod's writes go through a promise chain.
+export function serializar(fn) {
+  let fila = Promise.resolve();
+  return (...args) => {
+    const r = fila.then(() => fn(...args));
+    fila = r.catch(() => {});
+    return r;
+  };
+}
+
 export class PodTransport {
   /** @returns {Promise<PodLink>} */
   async pickAndConnect() { throw new Error('not implemented'); }
@@ -75,10 +86,11 @@ export class WebBluetoothTransport extends PodTransport {
     });
     await tapChar.startNotifications();
     device.addEventListener('gattserverdisconnected', () => discCbs.forEach((cb) => cb()));
+    const escrever = serializar((bytes) => color.writeValueWithoutResponse(bytes));
     return {
       id: device.id,
       name: device.name || 'BlazePod',
-      setColor: (bytes) => color.writeValueWithoutResponse(bytes),
+      setColor: (bytes) => escrever(bytes).catch(() => {}), // a lost colour write must not stop an attempt
       onTap: (cb) => tapCbs.push(cb),
       onDisconnect: (cb) => discCbs.push(cb),
       disconnect: async () => { if (device.gatt.connected) device.gatt.disconnect(); },
