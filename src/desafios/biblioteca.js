@@ -54,3 +54,13 @@ export function criarBiblioteca(storage) {
     apagar(id) { lista = lista.filter((x) => x.id !== id); gravar(); },
   };
 }
+
+const sem = (t) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+// Search by name (case/accent-insensitive), total pods needed and lighting mode.
+export function filtrarExercicios(lista, { texto = '', pods = null, acendimento = null } = {}) {
+  const q = sem(texto.trim());
+  return lista.filter((e) => (!q || sem(e.nome).includes(q))
+    && (pods == null || e.disposicao.pods.length === pods)
+    && (!acendimento || (e.acendimento || 'um') === acendimento));
+}
