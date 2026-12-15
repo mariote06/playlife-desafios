@@ -115,9 +115,6 @@
         <label id="lbl-stroop" class="hide">Jogo das cores (Stroop)
           <select id="stroop"></select>
         </label>
-        <label id="lbl-ordem" class="hide">Ordem dos pods
-          <input id="ordem" type="text" inputmode="numeric" placeholder="ex.: 1 3 2 4">
-        </label>
         <label>Modo
           <select id="modo"><option value="solo">Individual</option><option value="duelo">Duelo (2 atletas)</option></select>
         </label>
@@ -136,26 +133,51 @@
         <label>Descanso (s)
           <input id="descansoS" type="number" min="0" max="600" step="1">
         </label>
-        <label>Pods alvo
-          <select id="nPods"></select>
-        </label>
-        <label>Bases (voltar após cada alvo)
-          <select id="bases"></select>
-        </label>
         <label>Como apagam
           <select id="apagar"></select>
         </label>
         <label id="lbl-delay" class="hide">Delay (s)
           <input id="delayS" type="number" min="1" max="20" step="1">
         </label>
-        <label>Disposição
-          <select id="preset"></select>
-        </label>
-        <label>Distância (m)
-          <input id="distancia" type="number" min="0.5" max="20" step="0.5">
-        </label>
       </div>
-      <svg id="esquema" class="esquema" role="img" aria-label="Esquema da disposição dos pods"></svg>
+    </div>
+
+    <div class="painel">
+      <div class="linha entre"><h3>Pods no espaço</h3><button id="btn-add-pod">＋ Pod</button></div>
+      <p class="nota">Arrasta os pods para os pores onde quiseres (grelha de 0,5 m). Toca num pod para escolher o que faz.</p>
+      <svg id="esquema" class="esquema editor-esquema" role="img" aria-label="Disposição dos pods: arrasta para mover, toca para editar"></svg>
+      <div id="pod-dist" class="msg"></div>
+      <div id="pod-painel" class="pod-painel hide">
+        <div class="linha entre"><b id="pod-titulo">Pod 1</b><button id="btn-fechar-pod" class="icone pequeno" aria-label="Fechar">✕</button></div>
+        <div class="rotulo">O que faz</div>
+        <div class="chips" id="pod-papeis"></div>
+        <div id="pod-cor-bloco">
+          <div class="rotulo">Cor fixa</div>
+          <div class="chips" id="pod-cores"></div>
+        </div>
+        <label id="pod-ordem-bloco" class="hide">Ordem na sequência
+          <input id="pod-ordem" type="number" min="1" max="6" step="1" placeholder="sem ordem">
+        </label>
+        <button id="btn-remover-pod" class="perigo">Apagar este pod</button>
+      </div>
+      <details class="modelo">
+        <summary>Usar um modelo (apaga a disposição atual)</summary>
+        <div class="grelha">
+          <label>Disposição
+            <select id="preset"></select>
+          </label>
+          <label>Pods alvo
+            <select id="nPods"></select>
+          </label>
+          <label>Bases
+            <select id="bases"></select>
+          </label>
+          <label>Distância (m)
+            <input id="distancia" type="number" min="0.5" max="20" step="0.5">
+          </label>
+        </div>
+        <button id="btn-modelo">Aplicar modelo</button>
+      </details>
     </div>
     <div class="rodape">
       <div id="erros" class="msg erro"></div>

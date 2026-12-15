@@ -91,6 +91,10 @@ export function desenharEsquema(svg, disposicao, { cores = {}, mini = false, gre
     svg.append(g);
   }
   if (mini) return;
+  if (grelha) {
+    svg.append(el('text', { x: span - 0.15, y: span - 0.2, class: 'esq-dist', 'font-size': s * 0.6, 'text-anchor': 'end' }, 'cada quadrado = 0,5 m'));
+    return;
+  }
   svg.append(el('text', { x: 0, y: span - 0.15, class: 'esq-dist', 'font-size': s * 0.8, 'text-anchor': 'middle' },
     `distância cliente → pods: ${disposicao.distanciaM} m`));
 }

@@ -3,11 +3,11 @@ import { Kit } from '../pods/kit.js';
 import { WebBluetoothTransport } from '../pods/transport.js';
 import { Motor } from '../desafios/motor.js';
 import {
-  novoExercicio, validarExercicio, validarDuelo, sentido, PONTUACOES, ACENDIMENTOS, STROOP, APAGAR, pontuacoesPermitidas, ordemSequencia, podsAlvo, podsBase,
+  novoExercicio, validarExercicio, validarDuelo, sentido, PONTUACOES, PAPEIS, PALETA, papelDe, podsDistrator, podsNecessarios, ACENDIMENTOS, STROOP, APAGAR, pontuacoesPermitidas, ordemSequencia, podsAlvo, podsBase,
 } from '../desafios/modelo.js';
 import { criarBiblioteca, filtrarExercicios } from '../desafios/biblioteca.js';
 import { criarHistorico } from '../desafios/historico.js';
-import { disposicaoPreset, desenharEsquema, PRESETS } from './esquema.js';
+import { disposicaoPreset, desenharEsquema, PRESETS, encaixar, adicionarPod, removerPod } from './esquema.js';
 import { criarSom } from './som.js';
 
 const $ = (id) => document.getElementById(id);
@@ -214,7 +214,8 @@ const modoDe = (ex) => ex.modo || 'solo';
 function resumo(ex) {
   const p = podsAlvo(ex).length;
   const nb = podsBase(ex).length;
-  const bases = nb ? ` + ${nb} base${nb > 1 ? 's' : ''}` : '';
+  const nd = podsDistrator(ex).length;
+  const bases = (nb ? ` + ${nb} base${nb > 1 ? 's' : ''}` : '') + (nd ? ` + ${nd} distrator${nd > 1 ? 'es' : ''}` : '');
   const apagar = (ex.apagar || 'toque') !== 'toque' ? ` · ${APAGAR[ex.apagar].toLowerCase()} ${ex.delayS} s` : '';
   const tempo = ex.pontuacao === 'tempo_n' ? `${ex.nToques} toques` : `${ex.intervalos.trabalhoS} s`;
   const blocos = ex.intervalos.blocos > 1 ? `${ex.intervalos.blocos} × ` : '';
@@ -230,7 +231,7 @@ function errosDe(ex) {
 }
 
 function motivoBloqueio(ex) {
-  const precisos = ex.disposicao.pods.map((p) => p.n);
+  const precisos = podsNecessarios(ex);
   const falta = kit.missingFor(precisos.length);
   if (falta) return `${falta} — liga-os no separador Pods`;
   const ausentes = precisos.filter((n) => !kit.numbers().includes(n));
@@ -364,13 +365,14 @@ function abrirEditor(ex) {
   $('nToques').value = rascunho.nToques;
   $('blocos').value = rascunho.intervalos.blocos;
   $('descansoS').value = rascunho.intervalos.descansoS;
-  $('nPods').value = podsAlvo(rascunho).length;
+  $('nPods').value = Math.max(1, podsAlvo(rascunho).length);
   $('bases').value = podsBase(rascunho).length;
   $('apagar').value = rascunho.apagar || 'toque';
   $('delayS').value = rascunho.delayS ?? 3;
   $('preset').value = rascunho.disposicao.tipo || 'leque';
   $('distancia').value = rascunho.disposicao.distanciaM;
-  $('ordem').value = rascunho.sequencia ? rascunho.sequencia.join(' ') : '';
+  podSel = null;
+  document.querySelector('details.modelo').open = false;
   preencherPontuacoes();
   mostrar('editor');
   atualizarEditor();
@@ -396,18 +398,7 @@ function lerEditor() {
   if (rascunho.pontuacao === 'tempo_n') rascunho.intervalos.blocos = 1;
   rascunho.apagar = $('apagar').value;
   rascunho.delayS = num('delayS');
-  const tipo = $('preset').value;
-  const n = num('nPods');
-  const nb = num('bases');
-  const d = num('distancia');
-  const atualDisp = rascunho.disposicao;
-  if (atualDisp.tipo !== tipo || podsAlvo(rascunho).length !== n || podsBase(rascunho).length !== nb || atualDisp.distanciaM !== d) {
-    rascunho.disposicao = disposicaoPreset(tipo, n, d, nb);
-  }
-  rascunho.bases = nb;
-  const ordem = ($('ordem').value.match(/\d+/g) || []).map(Number);
-  rascunho.sequencia = ordem.length ? ordem : null;
-  rascunho.sequencia = rascunho.acendimento === 'sequencia' && rascunho.sequencia ? ordemSequencia(rascunho) : rascunho.sequencia;
+  rascunho.bases = podsBase(rascunho).length;
 }
 
 function atualizarEditor() {
@@ -416,17 +407,15 @@ function atualizarEditor() {
   $('lbl-ntoques').classList.toggle('hide', !tempoN);
   $('blocos').disabled = tempoN;
   $('blocos').value = rascunho.intervalos.blocos;
-  $('lbl-ordem').classList.toggle('hide', rascunho.acendimento !== 'sequencia');
   $('lbl-stroop').classList.toggle('hide', rascunho.acendimento !== 'cores');
   $('lbl-delay').classList.toggle('hide', (rascunho.apagar || 'toque') === 'toque');
-  if (rascunho.acendimento === 'sequencia') $('ordem').placeholder = `por omissão: ${ordemSequencia(rascunho).join(' ')}`;
-  desenharEsquema($('esquema'), rascunho.disposicao);
+  desenharEditorPods();
   const erros = errosDe(rascunho);
   $('erros').textContent = erros.join(' · ');
   $('btn-guardar').disabled = erros.length > 0;
 }
 
-['nome', 'descricao', 'acendimento', 'stroop', 'bases', 'apagar', 'delayS', 'modo', 'pontuacao', 'trabalhoS', 'nToques', 'blocos', 'descansoS', 'nPods', 'preset', 'distancia', 'ordem']
+['nome', 'descricao', 'acendimento', 'stroop', 'apagar', 'delayS', 'modo', 'pontuacao', 'trabalhoS', 'nToques', 'blocos', 'descansoS']
   .forEach((id) => $(id).addEventListener('change', () => { lerEditor(); atualizarEditor(); }));
 $('nome').addEventListener('input', () => { lerEditor(); atualizarEditor(); });
 
@@ -438,6 +427,109 @@ $('btn-guardar').onclick = () => {
   ir('treino');
 };
 $('btn-cancelar').onclick = () => { rascunho = null; ir('treino'); };
+
+// ---------- free-form pod layout ----------
+let podSel = null; // pod number open in the panel
+const podDe = (n) => rascunho.disposicao.pods.find((p) => p.n === n);
+const distTxt = (p) => `${(Math.round(Math.hypot(p.x, p.y) * 10) / 10).toString().replace('.', ',')} m do cliente`;
+
+function mudarDisposicao(d) {
+  rascunho.disposicao = { ...d, tipo: 'livre' };
+  rascunho.sequencia = null; // order now lives on the pods
+  rascunho.bases = podsBase(rascunho).length;
+  atualizarEditor();
+}
+
+function desenharEditorPods() {
+  desenharEsquema($('esquema'), rascunho.disposicao, { grelha: true, selecionado: podSel, ordem: rascunho.acendimento === 'sequencia' });
+  $('btn-add-pod').disabled = rascunho.disposicao.pods.length >= 6;
+  const p = podSel != null ? podDe(podSel) : null;
+  if (!p) { podSel = null; $('pod-painel').classList.add('hide'); return; }
+  $('pod-painel').classList.remove('hide');
+  $('pod-titulo').textContent = `Pod ${p.n} · ${distTxt(p)}`;
+  const papel = papelDe(p);
+  $('pod-papeis').replaceChildren(...Object.entries(PAPEIS).map(([k, t]) => {
+    const b = document.createElement('button');
+    b.textContent = t; b.dataset.papel = k; b.classList.toggle('ativo', papel === k);
+    b.onclick = () => { const q = podDe(podSel); q.papel = k; delete q.base; if (k !== 'alvo') { delete q.cor; delete q.ordem; } mudarDisposicao(rascunho.disposicao); };
+    return b;
+  }));
+  $('pod-cor-bloco').classList.toggle('hide', papel !== 'alvo');
+  const nenhuma = document.createElement('button');
+  nenhuma.textContent = 'Nenhuma'; nenhuma.dataset.cor = ''; nenhuma.classList.toggle('ativo', !p.cor);
+  nenhuma.onclick = () => { delete podDe(podSel).cor; mudarDisposicao(rascunho.disposicao); };
+  $('pod-cores').replaceChildren(nenhuma, ...PALETA.map((c) => {
+    const b = document.createElement('button');
+    b.className = 'cor'; b.title = c.nome; b.dataset.cor = c.nome; b.style.background = `rgb(${c.rgb.join(',')})`;
+    b.classList.toggle('ativo', !!p.cor && p.cor.join() === c.rgb.join());
+    b.onclick = () => { podDe(podSel).cor = [...c.rgb]; mudarDisposicao(rascunho.disposicao); };
+    return b;
+  }));
+  $('pod-ordem-bloco').classList.toggle('hide', !(rascunho.acendimento === 'sequencia' && papel === 'alvo'));
+  $('pod-ordem').value = p.ordem || '';
+}
+
+$('pod-ordem').addEventListener('change', () => {
+  const v = Number($('pod-ordem').value);
+  const q = podDe(podSel);
+  if (v >= 1) q.ordem = Math.min(6, Math.round(v)); else delete q.ordem;
+  mudarDisposicao(rascunho.disposicao);
+});
+$('btn-fechar-pod').onclick = () => { podSel = null; desenharEditorPods(); };
+$('btn-remover-pod').onclick = () => { const d = removerPod(rascunho.disposicao, podSel); podSel = null; mudarDisposicao(d); };
+$('btn-add-pod').onclick = () => {
+  const d = adicionarPod(rascunho.disposicao);
+  if (!d) return;
+  podSel = d.pods.length;
+  mudarDisposicao(d);
+};
+$('btn-modelo').onclick = () => {
+  podSel = null;
+  mudarDisposicao(disposicaoPreset($('preset').value, Number($('nPods').value), Number($('distancia').value), Number($('bases').value)));
+  rascunho.disposicao.tipo = $('preset').value;
+};
+
+// Drag a pod (snaps to 0.5 m); a tap without movement opens its panel.
+(() => {
+  const svg = $('esquema');
+  let arrasto = null;
+  const metros = (ev) => {
+    const pt = svg.createSVGPoint();
+    pt.x = ev.clientX; pt.y = ev.clientY;
+    const m = pt.matrixTransform(svg.getScreenCTM().inverse());
+    return { x: m.x, y: -m.y };
+  };
+  svg.addEventListener('pointerdown', (ev) => {
+    const g = ev.target.closest('.esq-pod');
+    if (!g || !rascunho) return;
+    ev.preventDefault();
+    svg.setPointerCapture(ev.pointerId);
+    arrasto = { n: Number(g.dataset.n), x0: ev.clientX, y0: ev.clientY, moveu: false };
+  });
+  svg.addEventListener('pointermove', (ev) => {
+    if (!arrasto) return;
+    if (!arrasto.moveu && Math.hypot(ev.clientX - arrasto.x0, ev.clientY - arrasto.y0) < 6) return;
+    arrasto.moveu = true;
+    const m = metros(ev);
+    const p = podDe(arrasto.n);
+    const x = encaixar(m.x), y = encaixar(m.y);
+    if (x === p.x && y === p.y) return;
+    if (rascunho.disposicao.pods.some((q) => q.n !== p.n && q.x === x && q.y === y)) return;
+    p.x = x; p.y = y;
+    rascunho.disposicao.tipo = 'livre';
+    $('pod-dist').textContent = `Pod ${p.n} · ${distTxt(p)}`;
+    desenharEsquema(svg, rascunho.disposicao, { grelha: true, selecionado: arrasto.n, ordem: rascunho.acendimento === 'sequencia' });
+  });
+  const largar = () => {
+    if (!arrasto) return;
+    const { n, moveu } = arrasto;
+    arrasto = null;
+    podSel = moveu ? podSel : n;
+    atualizarEditor();
+  };
+  svg.addEventListener('pointerup', largar);
+  svg.addEventListener('pointercancel', largar);
+})();
 
 // ---------- run ----------
 const fmt = (ms) => (ms / 1000).toFixed(ms < 10000 ? 1 : 0);
