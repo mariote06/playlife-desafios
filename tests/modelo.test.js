@@ -37,7 +37,7 @@ test('direction of score', () => {
   assert.equal(sentido({ pontuacao: 'precisao' }), 'maior');
   assert.equal(sentido({ pontuacao: 'tempo_n' }), 'menor');
 });
-test('pods needed equals layout size', () => assert.equal(podsNecessarios(comPods(5)), 5));
+test('pods needed equals layout size', () => assert.equal(podsNecessarios(comPods(5)).length, 5));
 
 import { pontuacoesPermitidas, ordemSequencia, validarDuelo, ACENDIMENTOS, PALETA } from '../src/desafios/modelo.js';
 

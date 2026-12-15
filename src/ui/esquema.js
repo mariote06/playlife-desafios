@@ -31,6 +31,22 @@ export function disposicaoPreset(tipo, n, distanciaM, bases = 0) {
   return { tipo, distanciaM, bases: pb.length, pods: [...alvos, ...pb] };
 }
 
+// ---- free-form editing helpers (metres, 0.5 m grid) ----
+export const encaixar = (v) => Math.round(v * 2) / 2 || 0;
+
+export function adicionarPod(disp) {
+  if (disp.pods.length >= 6) return null;
+  const n = disp.pods.length + 1;
+  const livre = [[0, 1.5], [-1.5, 1.5], [1.5, 1.5], [0, 3], [-3, 0], [3, 0]].find(([x, y]) => !disp.pods.some((p) => p.x === x && p.y === y)) || [0, 2];
+  return { ...disp, tipo: 'livre', pods: [...disp.pods, { n, x: livre[0], y: livre[1], papel: 'alvo' }] };
+}
+
+// Removing a pod renumbers the rest 1..k so they match the connected kit.
+export function removerPod(disp, n) {
+  const pods = disp.pods.filter((p) => p.n !== n).map((p, i) => ({ ...p, n: i + 1 }));
+  return { ...disp, tipo: 'livre', pods };
+}
+
 const NS = 'http://www.w3.org/2000/svg';
 const el = (name, attrs, text) => {
   const e = document.createElementNS(NS, name);
@@ -40,18 +56,38 @@ const el = (name, attrs, text) => {
 };
 
 // colours: optional map n -> css colour, to mirror what each pod shows live.
-export function desenharEsquema(svg, disposicao, { cores = {}, mini = false } = {}) {
+const papel = (p) => p.papel || (p.base ? 'base' : 'alvo');
+const FILL = { alvo: '#2f80ff', base: '#e8e8e8', distrator: '#ff5c5c', off: 'none' };
+const rgb = (c) => `rgb(${c[0]},${c[1]},${c[2]})`;
+
+// grelha: draw a 0.5 m grid with a fixed minimum extent (editor); selecionado: highlighted pod;
+// ordem: show sequence order badges.
+export function desenharEsquema(svg, disposicao, { cores = {}, mini = false, grelha = false, selecionado = null, ordem = false } = {}) {
   const pods = disposicao.pods;
-  const span = Math.max(1, ...pods.map((p) => Math.max(Math.abs(p.x), Math.abs(p.y)))) + 0.8;
+  const span = Math.max(grelha ? 4 : 1, ...pods.map((p) => Math.max(Math.abs(p.x), Math.abs(p.y)))) + 0.8;
   svg.replaceChildren();
   svg.setAttribute('viewBox', `${-span} ${-span} ${2 * span} ${2 * span}`);
   const s = span / 6;
-  svg.append(el('circle', { cx: 0, cy: 0, r: span - 0.3, class: 'esq-guia' }));
+  if (grelha) {
+    const lim = Math.floor(span * 2) / 2;
+    for (let v = -lim; v <= lim + 1e-9; v += 0.5) {
+      const forte = Math.abs(v % 1) < 1e-9;
+      svg.append(el('line', { x1: v, y1: -span, x2: v, y2: span, class: forte ? 'esq-grelha forte' : 'esq-grelha' }));
+      svg.append(el('line', { x1: -span, y1: v, x2: span, y2: v, class: forte ? 'esq-grelha forte' : 'esq-grelha' }));
+    }
+  } else svg.append(el('circle', { cx: 0, cy: 0, r: span - 0.3, class: 'esq-guia' }));
   svg.append(el('text', { x: 0, y: s * 0.55, class: 'esq-cliente', 'font-size': s * 1.6, 'text-anchor': 'middle' }, '★'));
   for (const p of pods) {
-    const g = el('g', { class: `esq-pod${p.base ? ' esq-base' : ''}`, 'data-n': p.n });
-    g.append(el('circle', { cx: p.x, cy: -p.y, r: s * (p.base ? 0.9 : 1.1), fill: cores[p.n] || (p.base ? '#e8e8e8' : '#3a3f45') }));
-    g.append(el('text', { x: p.x, y: -p.y + s * 0.4, 'font-size': s * (p.base ? 1 : 1.3), 'text-anchor': 'middle' }, String(p.n)));
+    const pp = papel(p);
+    const base = pp === 'base';
+    const g = el('g', { class: `esq-pod esq-${pp}${selecionado === p.n ? ' esq-sel' : ''}`, 'data-n': p.n });
+    const fill = cores[p.n] || (pp === 'alvo' && p.cor ? rgb(p.cor) : (mini && pp === 'alvo' ? '#3a3f45' : FILL[pp]));
+    g.append(el('circle', { cx: p.x, cy: -p.y, r: s * (base ? 0.9 : 1.1), fill }));
+    g.append(el('text', { x: p.x, y: -p.y + s * 0.4, 'font-size': s * (base ? 1 : 1.3), 'text-anchor': 'middle' }, String(p.n)));
+    if (ordem && pp === 'alvo' && p.ordem >= 1) {
+      g.append(el('circle', { cx: p.x + s * 0.9, cy: -p.y - s * 0.9, r: s * 0.55, class: 'esq-ordem' }));
+      g.append(el('text', { x: p.x + s * 0.9, y: -p.y - s * 0.9 + s * 0.25, 'font-size': s * 0.7, 'text-anchor': 'middle', class: 'esq-ordem-t' }, `${p.ordem}º`));
+    }
     svg.append(g);
   }
   if (mini) return;

@@ -29,8 +29,21 @@ export const APAGAR = {
   toque_delay: 'Por toque e delay',
 };
 
-export const podsAlvo = (e) => e.disposicao.pods.filter((p) => !p.base).map((p) => p.n);
-export const podsBase = (e) => e.disposicao.pods.filter((p) => p.base).map((p) => p.n);
+export const PAPEIS = {
+  alvo: 'Alvo',
+  base: 'Base',
+  distrator: 'Distrator',
+  off: 'Não usado',
+};
+
+// A pod's role; the legacy `base: true` flag means 'base'.
+export const papelDe = (p) => p.papel || (p.base ? 'base' : 'alvo');
+const comPapel = (e, papel) => e.disposicao.pods.filter((p) => papelDe(p) === papel).map((p) => p.n);
+export const podsAlvo = (e) => comPapel(e, 'alvo');
+export const podsBase = (e) => comPapel(e, 'base');
+export const podsDistrator = (e) => comPapel(e, 'distrator');
+// Pods that must be connected to run the exercise (unused pods never light).
+export const podsNecessarios = (e) => e.disposicao.pods.filter((p) => papelDe(p) !== 'off').map((p) => p.n);
 
 export const STROOP = {
   '': 'Desligado',
@@ -43,10 +56,14 @@ export function pontuacoesPermitidas(acendimento) {
 }
 
 // Custom order if every entry is a pod of the layout; otherwise 1..n.
+// Legacy custom list if valid; else targets sorted by their `ordem` (unordered last, by number).
 export function ordemSequencia(e) {
   const nums = podsAlvo(e);
   const ok = Array.isArray(e.sequencia) && e.sequencia.length > 0 && e.sequencia.every((n) => nums.includes(n));
-  return ok ? [...e.sequencia] : nums;
+  if (ok) return [...e.sequencia];
+  const alvos = e.disposicao.pods.filter((p) => papelDe(p) === 'alvo');
+  const chave = (p) => (p.ordem >= 1 ? p.ordem : 1000 + p.n);
+  return [...alvos].sort((a, b) => chave(a) - chave(b)).map((p) => p.n);
 }
 
 const novoId = () => `ex-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -79,10 +96,6 @@ export function novoExercicio() {
   };
 }
 
-export function podsNecessarios(e) {
-  return e.disposicao.pods.length;
-}
-
 export function sentido(e) {
   return e.pontuacao === 'tempo_n' ? 'menor' : 'maior';
 }
@@ -97,10 +110,13 @@ export function validarExercicio(e) {
   const acendimento = e.acendimento || 'um';
   if (!(acendimento in ACENDIMENTOS)) erros.push('Modo de acender inválido');
   else if (!pontuacoesPermitidas(acendimento).includes(e.pontuacao)) erros.push('Pontuação não disponível neste modo');
-  if (acendimento === 'cores' && pods.length < 2) erros.push('Cores precisa de pelo menos 2 pods');
+  if (acendimento === 'cores' && podsAlvo(e).length < 2) erros.push('Cores precisa de pelo menos 2 pods');
   const nBases = podsBase(e).length;
   if (!(Number.isInteger(e.bases ?? 0) && (e.bases ?? 0) >= 0 && (e.bases ?? 0) <= 3) || nBases > 3) erros.push('Bases entre 0 e 3');
   if (pods.length >= 1 && podsAlvo(e).length < 1) erros.push('Tem de haver pelo menos 1 pod alvo');
+  if (podsDistrator(e).length && acendimento !== 'um') erros.push('Distratores só com "um de cada vez"');
+  const fixas = pods.filter((p) => papelDe(p) === 'alvo' && p.cor).map((p) => p.cor.join());
+  if (acendimento === 'cores' && new Set(fixas).size !== fixas.length) erros.push('Cores fixas repetidas');
   if (nBases > 0 && !['um', 'sequencia'].includes(acendimento)) erros.push('Bases só com "um de cada vez" ou "sequência"');
   const apagar = e.apagar || 'toque';
   if (!(apagar in APAGAR)) erros.push('Modo de apagar inválido');
@@ -112,7 +128,7 @@ export function validarExercicio(e) {
   else if (e.stroop && acendimento !== 'cores') erros.push('Stroop só com "cor certa entre várias"');
   if (e.pontuacao === 'tempo_n' && e.intervalos.blocos !== 1) erros.push('Tempo para N toques usa 1 bloco');
   if (e.pontuacao === 'tempo_n' && !(e.nToques >= 1)) erros.push('Número de toques tem de ser pelo menos 1');
-  if (e.pontuacao === 'precisao' && pods.length < 2) erros.push('Precisão precisa de pelo menos 2 pods');
+  if (e.pontuacao === 'precisao' && podsAlvo(e).length < 2) erros.push('Precisão precisa de pelo menos 2 pods');
   if (e.pontuacao !== 'tempo_n' && !(e.intervalos.trabalhoS > 0)) erros.push('Tempo de trabalho tem de ser maior que 0');
   if (!(e.intervalos.blocos >= 1)) erros.push('Tem de haver pelo menos 1 bloco');
   if (e.intervalos.descansoS < 0) erros.push('Descanso não pode ser negativo');
@@ -122,7 +138,8 @@ export function validarExercicio(e) {
 export function validarDuelo(ex) {
   if ((ex.acendimento || 'um') !== 'um') return 'Duelo só com "um de cada vez"';
   if (podsBase(ex).length) return 'Duelo sem bases';
+  if (podsDistrator(ex).length) return 'Duelo sem distratores';
   if (ex.pontuacao !== 'toques_tempo') return 'Duelo só com "mais toques em tempo fixo"';
-  if (ex.disposicao.pods.length < 3) return 'Duelo precisa de pelo menos 3 pods';
+  if (podsAlvo(ex).length < 3) return 'Duelo precisa de pelo menos 3 pods';
   return null;
 }

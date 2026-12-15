@@ -152,3 +152,50 @@ test('cores with delay: an unanswered round reshuffles and counts as missed', as
   assert.ok(n >= 4, `rounds ${n}`);
   assert.ok(r.falhados >= 4);
 });
+
+function setupPods(pods, campos = {}) {
+  const ex = { ...novoExercicio(), ...campos, disposicao: { tipo: 'livre', distanciaM: 2, pods } };
+  ex.intervalos = campos.intervalos || { blocos: 1, trabalhoS: 30, descansoS: 0 };
+  const clock = new FakeClock();
+  const kit = new FakeKit(pods.map((p) => p.n));
+  const motor = new Motor({ kit, exercicio: ex, clock, rng: seededRng(9) });
+  return { clock, kit, motor };
+}
+
+test('distractor pods light red, expire, and a tap on them is an error', async () => {
+  const RED = [255, 0, 0];
+  const pods = [{ n: 1, x: -1, y: 2, papel: 'alvo' }, { n: 2, x: 1, y: 2, papel: 'alvo' }, { n: 3, x: 0, y: 3, papel: 'distrator' }];
+  const { clock, kit, motor } = setupPods(pods);
+  const fim = motor.iniciar();
+  await clock.advance(3000);
+  let vistoVermelho = false, erros = 0, certos = 0;
+  for (let i = 0; i < 40; i++) {
+    const r = kit.litWith(RED)[0];
+    if (r != null) {
+      assert.equal(r, 3, 'only the distractor pod lights red');
+      vistoVermelho = true;
+      if (erros === 0) { kit.tap(r); erros++; } else await clock.advance(1500);
+    } else { kit.tap(kit.litWith(GREEN)[0]); certos++; }
+    await clock.advance(10);
+  }
+  await clock.advance(30000);
+  const res = await fim;
+  assert.ok(vistoVermelho);
+  assert.equal(res.erros, 1);
+  assert.equal(res.pontuacao, certos - 1);
+});
+
+test('fixed colour and unused pods', async () => {
+  const AZUL = [0, 0, 255];
+  const pods = [{ n: 1, x: -1, y: 2, papel: 'alvo', cor: AZUL }, { n: 2, x: 1, y: 2, papel: 'alvo' }, { n: 3, x: 0, y: 3, papel: 'off' }];
+  const { clock, kit, motor } = setupPods(pods);
+  motor.iniciar();
+  await clock.advance(3000);
+  for (let i = 0; i < 20; i++) {
+    assert.ok(!kit.lit.has(3), 'unused pod never lights');
+    const [n, v] = [...kit.lit][0];
+    assert.equal(v.rgb.join(), (n === 1 ? AZUL : GREEN).join());
+    kit.tap(n);
+    await clock.advance(10);
+  }
+});

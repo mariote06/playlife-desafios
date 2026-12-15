@@ -1,4 +1,4 @@
-import { PALETA, ordemSequencia, podsAlvo, podsBase } from './modelo.js';
+import { PALETA, ordemSequencia, podsAlvo, podsBase, podsDistrator } from './modelo.js';
 
 // Runs one BlazePod attempt: countdown, work/rest blocks, lighting and scoring.
 const realClock = {
@@ -21,6 +21,8 @@ export class Motor {
     this.duelo = duelo;
     this.layout = podsAlvo(exercicio); // target pods
     this.bases = podsBase(exercicio);
+    this.distratores = podsDistrator(exercicio);
+    this.corFixa = new Map(exercicio.disposicao.pods.filter((p) => p.cor).map((p) => [p.n, p.cor]));
     this.acendimento = exercicio.acendimento || 'um';
     this.apagar = exercicio.apagar || 'toque';
     this.delayMs = (exercicio.delayS || 3) * 1000;
@@ -87,7 +89,7 @@ export class Motor {
     this.kit.allOff();
     const b = this.atual;
     if (this.ex.pontuacao === 'tempo_n') b.pontuacao = Math.round(this.clock.now() - this.inicioBloco);
-    else if (this.ex.pontuacao === 'precisao' || this.acendimento === 'cores') b.pontuacao = Math.max(0, b.acertos - b.erros);
+    else if (this.ex.pontuacao === 'precisao' || this.acendimento === 'cores' || this.distratores.length) b.pontuacao = Math.max(0, b.acertos - b.erros);
     else b.pontuacao = b.acertos;
     if (this.jogadores) b.duelo = this.jogadores.map((j) => j.pontos);
     this.blocos.push(b);
@@ -149,7 +151,14 @@ export class Motor {
       [cores[i], cores[j]] = [cores[j], cores[i]];
     }
     const anterior = this.alvo?.n;
-    this.ronda = new Map(this.layout.map((n, i) => [n, cores[i]]));
+    // Pods with a fixed colour keep it; the others get distinct remaining colours.
+    const fixas = new Set([...this.corFixa.values()].map((c) => c.join()));
+    const livres = cores.filter((c) => !fixas.has(c.rgb.join()));
+    let i = 0;
+    this.ronda = new Map(this.layout.map((n) => {
+      const f = this.corFixa.get(n);
+      return [n, f ? (PALETA.find((c) => c.rgb.join() === f.join()) || { nome: 'Cor', rgb: f }) : livres[i++]];
+    }));
     this.layout.forEach((n) => this.kit.setColor(n, this.ronda.get(n).rgb, { offOnTap: false }));
     const n = this.escolherPod(anterior != null ? [anterior] : []);
     this.alvo = { n, distrator: false };
@@ -170,22 +179,28 @@ export class Motor {
     this.passo = (this.passo ?? -1) + 1;
     const n = this.ordem[this.passo % this.ordem.length];
     this.alvo = { n, distrator: false };
-    this.kit.setColor(n, this.ex.corAlvo, { offOnTap: this.apagar !== 'delay' });
+    this.kit.setColor(n, this.corDe(n), { offOnTap: this.apagar !== 'delay' });
   }
+
+  corDe(n) { return this.corFixa.get(n) || this.ex.corAlvo; }
 
   acenderTodos() {
     this.restantes = new Set(this.layout);
-    this.layout.forEach((n) => this.kit.setColor(n, this.ex.corAlvo, { offOnTap: true }));
+    this.layout.forEach((n) => this.kit.setColor(n, this.corDe(n), { offOnTap: true }));
   }
 
   // One lit pod at a time; never the same pod twice in a row.
   acenderUm() {
     this.cancel(this.distratorTimer);
     const anterior = this.alvo?.n;
-    const n = this.escolherPod(anterior != null ? [anterior] : []);
-    const distrator = this.ex.pontuacao === 'precisao' && this.rng() < this.ex.ratioDistrator;
+    // Distractor pods join the draw; a precision exercise can also turn any target into a decoy.
+    const todos = [...this.layout, ...this.distratores];
+    const livres = todos.filter((x) => x !== anterior);
+    const opcoes = livres.length ? livres : todos;
+    const n = opcoes[Math.floor(this.rng() * opcoes.length)];
+    const distrator = this.distratores.includes(n) || (this.ex.pontuacao === 'precisao' && this.rng() < this.ex.ratioDistrator);
     this.alvo = { n, distrator };
-    this.kit.setColor(n, distrator ? this.ex.corDistrator : this.ex.corAlvo, { offOnTap: distrator || this.apagar !== 'delay' });
+    this.kit.setColor(n, distrator ? this.ex.corDistrator : this.corDe(n), { offOnTap: distrator || this.apagar !== 'delay' });
     if (distrator) {
       this.distratorTimer = this.after(this.ex.distratorMs, () => {
         this.kit.setColor(n, OFF);
