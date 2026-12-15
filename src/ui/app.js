@@ -3,9 +3,10 @@ import { Kit } from '../pods/kit.js';
 import { WebBluetoothTransport } from '../pods/transport.js';
 import { Motor } from '../desafios/motor.js';
 import {
-  novoExercicio, validarExercicio, validarDuelo, PONTUACOES, ACENDIMENTOS, STROOP, APAGAR, pontuacoesPermitidas, ordemSequencia, podsAlvo, podsBase,
+  novoExercicio, validarExercicio, validarDuelo, sentido, PONTUACOES, ACENDIMENTOS, STROOP, APAGAR, pontuacoesPermitidas, ordemSequencia, podsAlvo, podsBase,
 } from '../desafios/modelo.js';
-import { criarBiblioteca } from '../desafios/biblioteca.js';
+import { criarBiblioteca, filtrarExercicios } from '../desafios/biblioteca.js';
+import { criarHistorico } from '../desafios/historico.js';
 import { disposicaoPreset, desenharEsquema, PRESETS } from './esquema.js';
 import { criarSom } from './som.js';
 
@@ -28,6 +29,8 @@ const armazenamento = (() => {
   }
 })();
 const biblioteca = criarBiblioteca(armazenamento);
+const historico = criarHistorico(armazenamento);
+const filtro = { texto: '', pods: null, acendimento: null };
 const transport = new WebBluetoothTransport();
 // Each pod keeps its number across sessions (pod id -> number).
 const memoria = {
@@ -50,14 +53,28 @@ let wakeLock = null;
 const som = criarSom();
 
 // ---------- navigation ----------
-const VOLTAR = { treino: 'inicio', editor: 'treino', resultado: 'treino' };
+const ECRAS = ['inicio', 'rapido', 'treino', 'resultados', 'pods', 'editor', 'execucao', 'resultado'];
+const COM_NAV = ['inicio', 'rapido', 'treino', 'resultados', 'pods'];
+const VOLTAR = { editor: 'treino', resultado: 'treino' };
+const DESENHAR = {
+  inicio: () => desenharInicio(),
+  rapido: () => desenharRapido(),
+  treino: () => { desenharTreino(); ligarConhecidos(); },
+  resultados: () => desenharHistorico(),
+  pods: () => { desenharKit(); ligarConhecidos(); },
+};
 function mostrar(id) {
-  ['inicio', 'treino', 'editor', 'execucao', 'resultado'].forEach((s) => $(s).classList.toggle('hide', s !== id));
+  ECRAS.forEach((s) => $(s).classList.toggle('hide', s !== id));
+  document.body.classList.toggle('sem-nav', !COM_NAV.includes(id));
+  document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('ativo', b.dataset.ecra === id));
   $('btn-voltar').classList.toggle('hide', !VOLTAR[id]);
   $('btn-voltar').dataset.destino = VOLTAR[id] || 'inicio';
   window.scrollTo(0, 0);
 }
-$('btn-voltar').onclick = () => { const d = $('btn-voltar').dataset.destino; mostrar(d); if (d === 'treino') desenharTreino(); };
+function ir(id) { mostrar(id); DESENHAR[id]?.(); }
+document.querySelectorAll('#nav button').forEach((b) => { b.onclick = () => ir(b.dataset.ecra); });
+$('btn-voltar').onclick = () => ir($('btn-voltar').dataset.destino);
+$('kit-chip').onclick = () => ir('pods');
 
 // ---------- home ----------
 for (const [titulo, sub] of DESAFIOS_EM_BREVE) {
@@ -69,7 +86,23 @@ for (const [titulo, sub] of DESAFIOS_EM_BREVE) {
   c.querySelector('.card-sub').textContent = sub;
   $('cards-desafios').append(c);
 }
-$('card-treino').onclick = () => { mostrar('treino'); desenharTreino(); ligarConhecidos(); };
+$('card-treino').onclick = () => ir('treino');
+$('card-rapido').onclick = () => ir('rapido');
+
+function desenharInicio() {
+  const r = historico.listar()[0];
+  $('ultimo-resultado').classList.toggle('hide', !r);
+  if (r) {
+    $('ultimo-resultado').textContent = '';
+    $('ultimo-resultado').append('Último: ', Object.assign(document.createElement('b'), { textContent: `${r.exercicio} · ${r.valor} ${r.unidade}` }), ` · ${dataHora(r.data)}`);
+  }
+}
+
+const dataHora = (iso) => {
+  const d = new Date(iso);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+};
 
 // ---------- kit ----------
 function msgKit(texto, erro = false) {
@@ -119,8 +152,10 @@ $('btn-identificar').onclick = async () => {
 };
 
 // Reconnect, without the chooser, every pod this site already knows and that is not in the kit.
+let conhecidosTentados = false; // once per app opening; later reconnects use "Ligar pod"
 async function ligarConhecidos() {
-  if (aLigarConhecidos) return;
+  if (aLigarConhecidos || conhecidosTentados) return;
+  conhecidosTentados = true;
   aLigarConhecidos = true;
   const ligados = new Set([...kit.pods.values()].map((l) => l.id));
   // Pods that own a number connect first, so a pod without one cannot take it.
@@ -169,6 +204,8 @@ function desenharKit() {
   }
   $('btn-identificar').disabled = kit.size === 0;
   $('btn-ligar').disabled = kit.size >= 6;
+  $('kit-chip-txt').textContent = `${kit.size}/6`;
+  $('kit-chip').classList.toggle('ligado', kit.size > 0);
 }
 
 // ---------- library ----------
@@ -195,25 +232,59 @@ function errosDe(ex) {
 function motivoBloqueio(ex) {
   const precisos = ex.disposicao.pods.map((p) => p.n);
   const falta = kit.missingFor(precisos.length);
-  if (falta) return falta;
+  if (falta) return `${falta} — liga-os no separador Pods`;
   const ausentes = precisos.filter((n) => !kit.numbers().includes(n));
   return ausentes.length ? `Falta ligar o pod ${ausentes.join(', ')}` : null;
 }
 
+const ICONES = { comecar: '▶', editar: '✎', duplicar: '⧉', apagar: '🗑' };
+
+function desenharFiltros() {
+  const chip = (cont, valor, texto, ativo, aoClicar) => {
+    const b = document.createElement('button');
+    b.textContent = texto;
+    b.dataset.valor = valor;
+    b.classList.toggle('ativo', ativo);
+    b.onclick = aoClicar;
+    cont.append(b);
+  };
+  $('filtro-pods').replaceChildren();
+  chip($('filtro-pods'), '', 'Todos os pods', filtro.pods == null, () => { filtro.pods = null; desenharTreino(); });
+  for (let n = 1; n <= 6; n++) chip($('filtro-pods'), n, `${n} pods`, filtro.pods === n, () => { filtro.pods = n; desenharTreino(); });
+  $('filtro-modo').replaceChildren();
+  chip($('filtro-modo'), '', 'Todos os modos', !filtro.acendimento, () => { filtro.acendimento = null; desenharTreino(); });
+  for (const [k, t] of Object.entries(ACENDIMENTOS)) chip($('filtro-modo'), k, t, filtro.acendimento === k, () => { filtro.acendimento = k; desenharTreino(); });
+  $('btn-filtros').classList.toggle('ativo', filtro.pods != null || !!filtro.acendimento);
+}
+
 function desenharTreino() {
   desenharKit();
+  desenharFiltros();
   $('lista-msg').textContent = '';
   const ul = $('biblioteca');
   ul.replaceChildren();
-  for (const ex of biblioteca.listar()) {
+  const todos = biblioteca.listar();
+  for (const ex of filtrarExercicios(todos, filtro)) {
     const li = document.createElement('li');
     li.className = 'exercicio';
     li.dataset.id = ex.id;
-    li.innerHTML = `<svg viewBox="0 0 10 10"></svg><div><div class="ex-nome"></div><div class="ex-info"></div></div>
-      <div class="acoes"><button class="comecar">Começar</button><button class="editar">Editar</button>
-      <button class="duplicar">Duplicar</button><button class="apagar">Apagar</button></div>`;
+    li.innerHTML = `<div class="ex-visual"><svg viewBox="0 0 10 10"></svg></div>
+      <span class="ex-pods"></span>
+      <div class="ex-texto"><div class="ex-nome"></div><div class="ex-info"></div>
+        <div class="ex-desc"></div><button class="ex-mais hide">Mais</button><div class="ex-recorde"></div></div>
+      <div class="acoes">${Object.entries(ICONES).map(([c, i]) => `<button class="${c}" aria-label="${c}">${i}</button>`).join('')}</div>`;
+    li.querySelector('.ex-pods').textContent = `● ${ex.disposicao.pods.length}`;
     li.querySelector('.ex-nome').textContent = ex.nome;
     li.querySelector('.ex-info').textContent = resumo(ex);
+    const desc = li.querySelector('.ex-desc');
+    desc.textContent = ex.descricao || '';
+    const mais = li.querySelector('.ex-mais');
+    if ((ex.descricao || '').length > 90) {
+      mais.classList.remove('hide');
+      mais.onclick = () => { const a = desc.classList.toggle('aberta'); mais.textContent = a ? 'Menos' : 'Mais'; };
+    }
+    const best = historico.melhor(ex.id);
+    li.querySelector('.ex-recorde').textContent = best ? `🏆 Recorde: ${best.valor} ${best.unidade}` : '';
     desenharEsquema(li.querySelector('svg'), ex.disposicao, { mini: true });
     li.querySelector('.comecar').onclick = () => comecar(ex.id);
     li.querySelector('.editar').onclick = () => abrirEditor(ex);
@@ -223,7 +294,7 @@ function desenharTreino() {
       if (!apagar.classList.contains('confirmar')) {
         apagar.classList.add('confirmar');
         apagar.textContent = 'Confirmar?';
-        setTimeout(() => { apagar.classList.remove('confirmar'); apagar.textContent = 'Apagar'; }, 4000);
+        setTimeout(() => { apagar.classList.remove('confirmar'); apagar.textContent = ICONES.apagar; }, 4000);
         return;
       }
       biblioteca.apagar(ex.id);
@@ -231,8 +302,12 @@ function desenharTreino() {
     };
     ul.append(li);
   }
-  if (!ul.children.length) $('lista-msg').textContent = 'Ainda não tens exercícios. Carrega em "+ Novo".';
+  if (!todos.length) $('lista-msg').textContent = 'Ainda não tens exercícios. Carrega em ＋ para criar um.';
+  else if (!ul.children.length) $('lista-msg').textContent = 'Nenhum exercício com estes filtros.';
 }
+
+$('pesquisa').addEventListener('input', () => { filtro.texto = $('pesquisa').value; desenharTreino(); });
+$('btn-filtros').onclick = () => $('filtros').classList.toggle('hide');
 
 $('btn-novo').onclick = () => {
   const ex = novoExercicio();
@@ -241,11 +316,35 @@ $('btn-novo').onclick = () => {
   abrirEditor(ex);
 };
 
+// ---------- quick training ----------
+const MODOS_RAPIDO = ['um', 'cores', 'sequencia', 'todos'];
+function exercicioRapido() {
+  const n = Number($('rapido-pods').value);
+  const ex = { ...novoExercicio(), id: 'rapido', nome: 'Treino rápido', acendimento: $('rapido-modo').value };
+  ex.intervalos = { blocos: 1, trabalhoS: Number($('rapido-tempo').value), descansoS: 0 };
+  ex.disposicao = disposicaoPreset('leque', n, 2);
+  return ex;
+}
+function desenharRapido() {
+  const ex = exercicioRapido();
+  desenharEsquema($('rapido-esquema'), ex.disposicao);
+  $('rapido-msg').textContent = validarExercicio(ex)[0] || '';
+}
+['rapido-pods', 'rapido-tempo', 'rapido-modo'].forEach((id) => $(id).addEventListener('change', desenharRapido));
+$('btn-rapido').onclick = () => {
+  const ex = exercicioRapido();
+  const bloqueio = validarExercicio(ex)[0] || motivoBloqueio(ex);
+  if (bloqueio) { $('rapido-msg').textContent = bloqueio; return; }
+  comecarEx(ex);
+};
+
 // ---------- editor ----------
 const sel = (id, opcoes, valor) => {
   $(id).replaceChildren(...opcoes.map(([v, t]) => new Option(t, v, false, String(v) === String(valor))));
 };
 sel('acendimento', Object.entries(ACENDIMENTOS), 'um');
+sel('rapido-pods', [1, 2, 3, 4, 5, 6].map((n) => [n, `${n}`]), 3);
+sel('rapido-modo', MODOS_RAPIDO.map((k) => [k, ACENDIMENTOS[k]]), 'um');
 sel('stroop', Object.entries(STROOP), '');
 sel('bases', [0, 1, 2, 3].map((n) => [n, n ? `${n}` : 'Sem bases']), 0);
 sel('apagar', Object.entries(APAGAR), 'toque');
@@ -336,10 +435,9 @@ $('btn-guardar').onclick = () => {
   if (errosDe(rascunho).length) return atualizarEditor();
   biblioteca.guardar(rascunho);
   rascunho = null;
-  mostrar('treino');
-  desenharTreino();
+  ir('treino');
 };
-$('btn-cancelar').onclick = () => { rascunho = null; mostrar('treino'); desenharTreino(); };
+$('btn-cancelar').onclick = () => { rascunho = null; ir('treino'); };
 
 // ---------- run ----------
 const fmt = (ms) => (ms / 1000).toFixed(ms < 10000 ? 1 : 0);
@@ -368,7 +466,7 @@ function mostrarAlvo(a) {
   $('alvo-nome').textContent = a.palavra || a.nome;
 }
 
-async function comecar(id) {
+function comecar(id) {
   const ex = biblioteca.obter(id);
   if (!ex) return desenharTreino();
   const bloqueio = errosDe(ex)[0] || motivoBloqueio(ex);
@@ -376,6 +474,10 @@ async function comecar(id) {
     $('lista-msg').textContent = `${ex.nome}: ${bloqueio}`;
     return;
   }
+  comecarEx(ex);
+}
+
+async function comecarEx(ex) {
   atual = ex;
   som.preparar(); // still inside the tap, before any await
   mostrar('execucao');
@@ -421,7 +523,12 @@ async function comecar(id) {
 }
 
 $('btn-parar').onclick = () => motor?.parar();
-const textoSom = () => { $('btn-som').textContent = som.ligado ? '🔊 Som ligado' : '🔇 Som desligado'; };
+const textoSom = () => {
+  const t = som.ligado ? '🔊 Som ligado' : '🔇 Som desligado';
+  $('btn-som').textContent = t;
+  $('btn-som-def').textContent = t;
+};
+$('btn-som-def').onclick = () => $('btn-som').onclick();
 $('btn-som').onclick = () => {
   som.alternar();
   try { armazenamento.setItem('pd-som', som.ligado ? '1' : '0'); } catch { /* ignore */ }
@@ -446,6 +553,13 @@ function mostrarResultado(ex, r) {
   } else if (ex.pontuacao === 'precisao' || ex.acendimento === 'cores') unidade = 'pontos';
   $('res-pontuacao').textContent = valor;
   $('res-unidade').textContent = unidade;
+  const anterior = r.duelo ? null : historico.melhor(ex.id);
+  const recorde = ok && !r.duelo && (!anterior || (sentido(ex) === 'menor' ? r.pontuacao < anterior.pontuacao : r.pontuacao > anterior.pontuacao));
+  $('res-recorde').classList.toggle('hide', !(recorde && anterior));
+  historico.adicionar({
+    exercicio: ex.nome, exercicioId: ex.id, pontuacao: r.pontuacao, valor, unidade,
+    estado: r.estado, sentido: sentido(ex), duelo: !!r.duelo,
+  });
 
   const acertos = r.toques.filter((t) => t.acerto).map((t) => t.ms);
   const caixas = [
@@ -469,12 +583,29 @@ function mostrarResultado(ex, r) {
 }
 
 $('btn-repetir').onclick = () => {
-  if (!atual) return mostrar('treino');
-  if (motivoBloqueio(atual)) { mostrar('treino'); desenharTreino(); $('lista-msg').textContent = `${atual.nome}: ${motivoBloqueio(atual)}`; return; }
-  comecar(atual.id);
+  if (!atual) return ir('treino');
+  if (motivoBloqueio(atual)) { ir('treino'); $('lista-msg').textContent = `${atual.nome}: ${motivoBloqueio(atual)}`; return; }
+  comecarEx(atual);
 };
-$('btn-config').onclick = () => { mostrar('treino'); desenharTreino(); };
-$('btn-inicio').onclick = () => mostrar('inicio');
+$('btn-config').onclick = () => ir(atual?.id === 'rapido' ? 'rapido' : 'treino');
+$('btn-inicio').onclick = () => ir('inicio');
+
+function desenharHistorico() {
+  const lista = historico.listar();
+  $('historico-vazio').classList.toggle('hide', lista.length > 0);
+  $('historico').replaceChildren(...lista.map((r) => {
+    const li = document.createElement('li');
+    li.className = `res-item ${r.estado}`;
+    li.innerHTML = '<span class="r-nome"></span><span class="r-valor"></span><span class="r-data"></span>';
+    li.querySelector('.r-nome').textContent = r.exercicio;
+    li.querySelector('.r-valor').textContent = r.valor;
+    li.querySelector('.r-valor').append(Object.assign(document.createElement('small'), { textContent: r.unidade }));
+    li.querySelector('.r-data').textContent = `${dataHora(r.data)}${r.estado === 'concluida' ? '' : ' · interrompida'}`;
+    return li;
+  }));
+}
 
 // ---------- boot ----------
 if (!WebBluetoothTransport.available()) msgKit(ERROS_KIT.SEM_BLUETOOTH, true);
+ir('inicio');
+desenharKit();

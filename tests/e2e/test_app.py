@@ -138,12 +138,15 @@ async def main():
         check('start blocked without pods', 'Faltam 3 pods ligados (0/3)' in await pg.inner_text('#lista-msg'))
         check('still on training screen', await pg.is_visible('#treino'))
 
+        await pg.click('#nav [data-ecra="pods"]')
         for _ in range(3):
             await pg.click('#btn-ligar')
             await pg.wait_for_timeout(300)
+        check('kit chip shows 3/6', (await pg.inner_text('#kit-chip-txt')) == '3/6')
         check('3 pods listed', await pg.locator('#lista-pods .pod').count() == 3)
         auth = await pg.evaluate("__writes.filter(w => w[0]==='auth').length")
         check('auth written to each pod', auth == 3, str(auth))
+        await pg.click('#nav [data-ecra="treino"]')
 
         # Edit an example to 5 s and run it, tapping the lit target every 250 ms
         await editar('exemplo-reacao', [('#trabalhoS', '5')])
@@ -184,6 +187,7 @@ async def main():
         # Reconnect into slot 2 via manual data when ads are unavailable
         await pg.click('#btn-config')
         await pg.evaluate('window.__noAds = true')
+        await pg.click('#nav [data-ecra="pods"]')
         await pg.click('#btn-ligar')
         await pg.wait_for_selector('#manual', state='visible', timeout=15000)
         await pg.fill('#mfr-input', '0x09D7 0xAD01654AEFB9')
@@ -193,6 +197,7 @@ async def main():
         nums = await pg.locator('#lista-pods .pod .num').all_inner_texts()
         check('reconnected pod takes number 2', sorted(nums) == ['1', '2', '3'], str(nums))
         await pg.evaluate('window.__noAds = false')
+        await pg.click('#nav [data-ecra="treino"]')
 
         # Duel on the edited example
         await editar('exemplo-reacao', [('#modo', 'duelo'), ('#trabalhoS', '4')])
@@ -218,9 +223,11 @@ async def main():
         await pg.click('#btn-cancelar')
 
         # Colour-choice exercise with 5 pods: 3 right, 1 wrong -> 2
+        await pg.click('#nav [data-ecra="pods"]')
         for _ in range(2):
             await pg.click('#btn-ligar')
             await pg.wait_for_timeout(300)
+        await pg.click('#nav [data-ecra="treino"]')
         await editar('exemplo-5-direcoes', [('#trabalhoS', '6')])
         await pg.click(ex('exemplo-5-direcoes') + ' .comecar')
         await pg.wait_for_timeout(3300)
@@ -315,6 +322,36 @@ async def main():
         falh = await pg.locator('#res-detalhe div', has_text='Falhados').locator('b').inner_text()
         check('missed targets reported', int(falh) >= 3, falh)
         await pg.click('#btn-config')
+
+        # Search and filters
+        await pg.fill('#pesquisa', 'sprint')
+        nomes = await pg.locator('#biblioteca .exercicio .ex-nome').all_inner_texts()
+        check('search finds by name', nomes == ['Sprint 20 toques'], str(nomes))
+        await pg.fill('#pesquisa', '')
+        await pg.dispatch_event('#pesquisa', 'input')
+        await pg.click('#btn-filtros')
+        await pg.click('#filtro-pods button[data-valor="5"]')
+        pods5 = await pg.locator('#biblioteca .exercicio .ex-pods').all_inner_texts()
+        check('pods filter keeps only 5-pod exercises', pods5 and all(t.endswith('5') for t in pods5), str(pods5))
+        await pg.click('#filtro-pods button[data-valor=""]')
+
+        # Quick training from the bottom bar, then the results tab lists it
+        await pg.click('#nav [data-ecra="rapido"]')
+        await pg.select_option('#rapido-pods', '3')
+        await pg.fill('#rapido-tempo', '5')
+        await pg.dispatch_event('#rapido-tempo', 'change')
+        await pg.click('#btn-rapido')
+        await pg.wait_for_timeout(3300)
+        for _ in range(3):
+            await pg.evaluate('__tapTarget()'); await pg.wait_for_timeout(300)
+        await pg.wait_for_selector('#resultado', state='visible', timeout=10000)
+        check('quick training result', 'Treino rápido' in await pg.inner_text('#res-estado'))
+        await pg.click('#btn-inicio')
+        check('home shows last result', 'Treino rápido' in await pg.inner_text('#ultimo-resultado'))
+        await pg.click('#nav [data-ecra="resultados"]')
+        check('results tab lists the attempt', await pg.locator('#historico .res-item', has_text='Treino rápido').count() == 1)
+        await pg.screenshot(path=str(ROOT / 'test-results' / 'resultados.png'), full_page=True)
+        await pg.click('#nav [data-ecra="treino"]')
 
         # Library: duplicate, delete with confirmation, create new
         total = await pg.locator('#biblioteca .exercicio').count()

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1f2226">
+<meta name="theme-color" content="#16191d">
 <title>Playlife Desafios</title>
 <link rel="stylesheet" href="css/app.css">
 </head>
@@ -11,27 +11,74 @@
 <header class="topo">
   <button id="btn-voltar" class="voltar hide" aria-label="Voltar">‹</button>
   <h1>Playlife <span>Desafios</span></h1>
+  <button id="kit-chip" class="kit-chip" aria-label="Pods ligados"><i class="ponto"></i><span id="kit-chip-txt">0/6</span></button>
 </header>
 
 <main>
   <!-- Início -->
   <section id="inicio" class="ecra">
-    <h2>Treino</h2>
-    <div class="cards">
-      <button id="card-treino" class="card ativo">
-        <span class="card-icone">●</span>
-        <span class="card-titulo">Treino com BlazePods</span>
-        <span class="card-sub">Liga o kit, escolhe o exercício e mede a reação</span>
-      </button>
-    </div>
+    <button id="card-rapido" class="hero">
+      <span class="hero-icone">⚡</span>
+      <span class="hero-titulo">Treino rápido</span>
+      <span class="hero-sub">Escolhe pods e tempo, e começa já</span>
+    </button>
+    <button id="card-treino" class="hero secundario">
+      <span class="hero-icone">◎</span>
+      <span class="hero-titulo">Os meus exercícios</span>
+      <span class="hero-sub">Biblioteca, editor, bases, cores e Stroop</span>
+    </button>
+    <div id="ultimo-resultado" class="ultimo-res hide"></div>
     <h2>Desafios</h2>
     <div class="cards" id="cards-desafios"></div>
   </section>
 
-  <!-- Treino: kit + exercício -->
-  <section id="treino" class="ecra hide">
+  <!-- Treino rápido -->
+  <section id="rapido" class="ecra hide">
+    <h2>Treino rápido</h2>
     <div class="painel">
-      <h3>1 · Kit de pods</h3>
+      <div class="grelha">
+        <label>Pods
+          <select id="rapido-pods"></select>
+        </label>
+        <label>Tempo (s)
+          <input id="rapido-tempo" type="number" min="5" max="600" step="5" value="30">
+        </label>
+        <label class="larga">Como acendem
+          <select id="rapido-modo"></select>
+        </label>
+      </div>
+      <svg id="rapido-esquema" class="esquema" role="img" aria-label="Esquema"></svg>
+      <div id="rapido-msg" class="msg erro"></div>
+      <button id="btn-rapido" class="primario grande">Começar</button>
+    </div>
+  </section>
+
+  <!-- Exercícios -->
+  <section id="treino" class="ecra hide">
+    <div class="pesquisa">
+      <input id="pesquisa" type="search" placeholder="Pesquisar exercícios" autocomplete="off">
+      <button id="btn-filtros" class="icone" aria-label="Filtros">☰</button>
+    </div>
+    <div id="filtros" class="filtros hide">
+      <div class="chips" id="filtro-pods"></div>
+      <div class="chips" id="filtro-modo"></div>
+    </div>
+    <div id="lista-msg" class="msg erro"></div>
+    <ul id="biblioteca"></ul>
+    <button id="btn-novo" class="fab" aria-label="Novo exercício">＋</button>
+  </section>
+
+  <!-- Resultados -->
+  <section id="resultados" class="ecra hide">
+    <h2>Resultados</h2>
+    <ul id="historico"></ul>
+    <div id="historico-vazio" class="msg">Ainda não há resultados neste telemóvel.</div>
+  </section>
+
+  <!-- Pods -->
+  <section id="pods" class="ecra hide">
+    <h2>Pods</h2>
+    <div class="painel">
       <div class="linha">
         <button id="btn-ligar" class="primario">Ligar pod</button>
         <button id="btn-identificar" disabled>Identificar pods</button>
@@ -46,11 +93,9 @@
         </div>
       </div>
     </div>
-
+    <h2>Definições</h2>
     <div class="painel">
-      <div class="linha entre"><h3>2 · Os meus exercícios</h3><button id="btn-novo">+ Novo</button></div>
-      <div id="lista-msg" class="msg erro"></div>
-      <ul id="biblioteca"></ul>
+      <button id="btn-som-def" class="linha-def">🔊 Som ligado</button>
     </div>
   </section>
 
@@ -136,6 +181,7 @@
   <!-- Resultado -->
   <section id="resultado" class="ecra hide">
     <div id="res-estado" class="res-estado"></div>
+    <div id="res-recorde" class="recorde hide">🏆 Novo recorde neste telemóvel</div>
     <div class="res-pontos"><span id="res-pontuacao">0</span><small id="res-unidade"></small></div>
     <div id="res-detalhe" class="res-detalhe"></div>
     <div class="linha">
@@ -145,6 +191,14 @@
     </div>
   </section>
 </main>
+
+<nav id="nav" class="nav">
+  <button data-ecra="inicio" class="ativo"><span>⌂</span>Início</button>
+  <button data-ecra="rapido"><span>⏱</span>Rápido</button>
+  <button data-ecra="treino"><span>◎</span>Exercícios</button>
+  <button data-ecra="resultados"><span>▤</span>Resultados</button>
+  <button data-ecra="pods"><span>⚙</span>Pods</button>
+</nav>
 
 <script type="module" src="src/ui/app.js"></script>
 </body>
