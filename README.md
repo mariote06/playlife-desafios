@@ -43,3 +43,10 @@ Notas do protocolo (verificadas com pods reais, 2026-12-14):
 - No Chrome em Windows os dados de fabricante chegam vazios; usar a caixa manual com o valor lido na nRF Connect.
 
 Protocolo BLE obtido por engenharia inversa: https://github.com/sasodoma/blazepod-hacking. Projeto não afiliado à BlazePod / Play Coyotta Ltd.
+
+## Gestão (PC) e biblioteca partilhada
+
+- Gestão: https://mariote06.github.io/playlife-desafios/gestao.html — login; só o administrador e quem ele aprovar ("Pode editar") criam, editam e apagam jogos. Separadores: Jogos · Pessoas (só administrador) · Importar.
+- App de treino (TEF): sem conta; mostra a biblioteca da Playlife, atualizada em tempo real, com cópia local para usar sem internet. Só ▶ Começar.
+- Segurança: `firestore.rules` (leitura pública dos jogos; escrita só de editores aprovados; só o administrador dá permissões). Testes: `npm run test:regras` (emulador do Firestore).
+- Configuração: `src/dados/config.js` (`FIREBASE`, `ADMIN_EMAIL`). Com `FIREBASE = null` a app de treino funciona como antes, com a lista de cada telemóvel.

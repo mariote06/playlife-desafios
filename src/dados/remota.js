@@ -15,10 +15,8 @@ export function criarBibliotecaRemota(repo, storage) {
     lista = ordenar(l);
     try { storage.setItem(CHAVE, JSON.stringify(lista)); } catch { /* ignore */ }
   };
-  let primeira = true;
   repo?.jogos.ouvir((l) => {
     definir(l);
-    if (primeira) { primeira = false; return; }
     ouvintes.forEach((cb) => cb(copia(lista)));
   });
   const exigir = () => { if (!repo) throw new Error('SEM_LIGACAO'); };

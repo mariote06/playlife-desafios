@@ -7,6 +7,8 @@ import {
 } from '../desafios/modelo.js';
 import { criarBiblioteca, filtrarExercicios } from '../desafios/biblioteca.js';
 import { criarHistorico } from '../desafios/historico.js';
+import { criarBibliotecaRemota } from '../dados/remota.js';
+import { ligarFirebase, configurado, erroAuth } from '../dados/ligar.js';
 import { disposicaoPreset, desenharEsquema, PRESETS, encaixar, adicionarPod, removerPod } from './esquema.js';
 import { criarSom } from './som.js';
 
@@ -28,7 +30,15 @@ const armazenamento = (() => {
     return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) };
   }
 })();
-const biblioteca = criarBiblioteca(armazenamento);
+// Training app (TEF phones) or management app (index.html?gestao, on a PC).
+const MODO = new URLSearchParams(location.search).has('gestao') ? 'gestao' : 'treino';
+document.body.dataset.modo = MODO;
+const bibliotecaLocal = criarBiblioteca(armazenamento);
+// Shared library once Firebase is configured; until then each phone keeps its own (editable) list.
+let biblioteca = configurado() ? criarBibliotecaRemota(null, armazenamento) : bibliotecaLocal;
+let podeEditar = MODO === 'treino' && !configurado();
+let souAdmin = false;
+let ligacao = null;
 const historico = criarHistorico(armazenamento);
 const filtro = { texto: '', pods: null, acendimento: null };
 const transport = new WebBluetoothTransport();
@@ -53,18 +63,28 @@ let wakeLock = null;
 const som = criarSom();
 
 // ---------- navigation ----------
-const ECRAS = ['inicio', 'rapido', 'treino', 'resultados', 'pods', 'editor', 'execucao', 'resultado'];
+const ECRAS = ['login', 'pessoas', 'importar', 'inicio', 'rapido', 'treino', 'resultados', 'pods', 'editor', 'execucao', 'resultado'];
 const COM_NAV = ['inicio', 'rapido', 'treino', 'resultados', 'pods'];
 const VOLTAR = { editor: 'treino', resultado: 'treino' };
 const DESENHAR = {
   inicio: () => desenharInicio(),
   rapido: () => desenharRapido(),
-  treino: () => { desenharTreino(); ligarConhecidos(); },
+  treino: () => { desenharTreino(); if (MODO === 'treino') ligarConhecidos(); },
+  pessoas: () => desenharPessoas(),
+  importar: () => desenharImportar(),
   resultados: () => desenharHistorico(),
   pods: () => { desenharKit(); ligarConhecidos(); },
 };
 function mostrar(id) {
   ECRAS.forEach((s) => $(s).classList.toggle('hide', s !== id));
+  // On a PC the management editor opens beside the list.
+  const lado = MODO === 'gestao' && id === 'editor';
+  if (lado) $('treino').classList.remove('hide');
+  document.querySelector('main').classList.toggle('lado-a-lado', lado);
+  if (MODO === 'gestao') {
+    const tab = { treino: 'tab-jogos', editor: 'tab-jogos', pessoas: 'tab-pessoas', importar: 'tab-importar' }[id];
+    document.querySelectorAll('#gestao-tabs button').forEach((b) => b.classList.toggle('ativo', b.id === tab));
+  }
   document.body.classList.toggle('sem-nav', !COM_NAV.includes(id));
   document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('ativo', b.dataset.ecra === id));
   $('btn-voltar').classList.toggle('hide', !VOLTAR[id]);
@@ -269,11 +289,12 @@ function desenharTreino() {
     const li = document.createElement('li');
     li.className = 'exercicio';
     li.dataset.id = ex.id;
+    const acoes = podeEditar ? Object.entries(ICONES) : [['comecar', ICONES.comecar]];
     li.innerHTML = `<div class="ex-visual"><svg viewBox="0 0 10 10"></svg></div>
       <span class="ex-pods"></span>
       <div class="ex-texto"><div class="ex-nome"></div><div class="ex-info"></div>
         <div class="ex-desc"></div><button class="ex-mais hide">Mais</button><div class="ex-recorde"></div></div>
-      <div class="acoes">${Object.entries(ICONES).map(([c, i]) => `<button class="${c}" aria-label="${c}">${i}</button>`).join('')}</div>`;
+      <div class="acoes">${acoes.map(([c, i]) => `<button class="${c}" aria-label="${c}">${i}</button>`).join('')}</div>`;
     li.querySelector('.ex-pods').textContent = `● ${ex.disposicao.pods.length}`;
     li.querySelector('.ex-nome').textContent = ex.nome;
     li.querySelector('.ex-info').textContent = resumo(ex);
@@ -288,8 +309,10 @@ function desenharTreino() {
     li.querySelector('.ex-recorde').textContent = best ? `🏆 Recorde: ${best.valor} ${best.unidade}` : '';
     desenharEsquema(li.querySelector('svg'), ex.disposicao, { mini: true });
     li.querySelector('.comecar').onclick = () => comecar(ex.id);
+    ul.append(li);
+    if (!podeEditar) continue;
     li.querySelector('.editar').onclick = () => abrirEditor(ex);
-    li.querySelector('.duplicar').onclick = () => { biblioteca.duplicar(ex.id); desenharTreino(); };
+    li.querySelector('.duplicar').onclick = () => { escrever(biblioteca.duplicar(ex.id)); desenharTreino(); };
     const apagar = li.querySelector('.apagar');
     apagar.onclick = () => {
       if (!apagar.classList.contains('confirmar')) {
@@ -298,12 +321,15 @@ function desenharTreino() {
         setTimeout(() => { apagar.classList.remove('confirmar'); apagar.textContent = ICONES.apagar; }, 4000);
         return;
       }
-      biblioteca.apagar(ex.id);
+      escrever(biblioteca.apagar(ex.id));
       desenharTreino();
     };
-    ul.append(li);
   }
-  if (!todos.length) $('lista-msg').textContent = 'Ainda não tens exercícios. Carrega em ＋ para criar um.';
+  $('btn-novo').classList.toggle('hide', !podeEditar);
+  if (!todos.length) {
+    $('lista-msg').textContent = podeEditar ? 'Ainda não há jogos. Carrega em ＋ para criar um.'
+      : 'Ainda não há jogos na biblioteca da Playlife (ou estás sem internet na primeira abertura).';
+  }
   else if (!ul.children.length) $('lista-msg').textContent = 'Nenhum exercício com estes filtros.';
 }
 
@@ -422,7 +448,7 @@ $('nome').addEventListener('input', () => { lerEditor(); atualizarEditor(); });
 $('btn-guardar').onclick = () => {
   lerEditor();
   if (errosDe(rascunho).length) return atualizarEditor();
-  biblioteca.guardar(rascunho);
+  escrever(biblioteca.guardar(rascunho));
   rascunho = null;
   ir('treino');
 };
@@ -697,7 +723,125 @@ function desenharHistorico() {
   }));
 }
 
+// Writes to the shared library are async; a refusal (e.g. permission removed) is shown and the list re-syncs.
+function escrever(p) {
+  Promise.resolve(p).catch((e) => {
+    $('lista-msg').textContent = `Não foi possível gravar: ${erroAuth(e)}`;
+    desenharTreino();
+  });
+}
+
+// ---------- management: login, people, import ----------
+const loginMsg = (t) => { $('login-msg').textContent = t || ''; };
+async function acaoLogin(fn) {
+  loginMsg('');
+  const email = $('login-email').value.trim();
+  const senha = $('login-senha').value;
+  if (!ligacao) return loginMsg('A gestão precisa de ligação ao Firebase (ainda não configurado ou sem internet).');
+  try { await fn(email, senha); } catch (e) { loginMsg(erroAuth(e)); }
+}
+$('btn-entrar').onclick = () => acaoLogin((e, s) => ligacao.auth.entrar(e, s));
+$('btn-registar').onclick = () => acaoLogin((e, s) => {
+  const nome = $('login-nome').value.trim();
+  if (!nome) throw new Error('Escreve o teu nome para criar a conta.');
+  return ligacao.auth.registar(e, s, nome);
+});
+$('btn-recuperar').onclick = () => acaoLogin(async (e) => {
+  if (!e) throw new Error('Escreve o teu email.');
+  await ligacao.auth.recuperar(e);
+  loginMsg('Enviámos um email para definires nova senha.');
+});
+$('btn-sair-espera').onclick = () => ligacao?.auth.sair();
+$('tab-sair').onclick = () => ligacao?.auth.sair();
+$('tab-jogos').onclick = () => ir('treino');
+$('tab-pessoas').onclick = () => ir('pessoas');
+$('tab-importar').onclick = () => ir('importar');
+
+async function aoMudarUtilizador(u) {
+  podeEditar = false;
+  souAdmin = false;
+  $('gestao-tabs').classList.add('hide');
+  $('login-espera').classList.add('hide');
+  $('login-form').classList.remove('hide');
+  if (!u) { mostrar('login'); return; }
+  souAdmin = !!ligacao.adminEmail && u.email === ligacao.adminEmail;
+  const perfil = await ligacao.repo.pessoas.perfil(u.uid).catch(() => null);
+  podeEditar = souAdmin || !!perfil?.podeEditar;
+  if (!podeEditar) {
+    $('login-form').classList.add('hide');
+    $('login-espera').classList.remove('hide');
+    mostrar('login');
+    return;
+  }
+  $('gestao-tabs').classList.remove('hide');
+  $('tab-pessoas').classList.toggle('hide', !souAdmin);
+  $('tabs-quem').textContent = `${perfil?.nome || u.email}${souAdmin ? ' · administrador' : ''}`;
+  ir('treino');
+}
+
+async function desenharPessoas() {
+  $('pessoas-msg').textContent = '';
+  let lista = [];
+  try { lista = await ligacao.repo.pessoas.listar(); } catch (e) { $('pessoas-msg').textContent = erroAuth(e); }
+  $('pessoas-lista').replaceChildren(...lista.map((p) => {
+    const li = document.createElement('li');
+    li.className = 'pessoa';
+    li.innerHTML = '<div class="p-quem"><div class="p-nome"></div><div class="p-email"></div></div><label><input type="checkbox"> Pode editar</label>';
+    li.querySelector('.p-nome').textContent = p.nome || '(sem nome)';
+    li.querySelector('.p-email').textContent = p.email;
+    const cb = li.querySelector('input');
+    const admin = p.email === ligacao.adminEmail;
+    cb.checked = admin || !!p.podeEditar;
+    cb.disabled = admin;
+    if (admin) li.querySelector('label').lastChild.textContent = ' Administrador';
+    cb.onchange = async () => {
+      try { await ligacao.repo.pessoas.definirPermissao(p.uid, cb.checked); } catch (e) {
+        cb.checked = !cb.checked;
+        $('pessoas-msg').textContent = erroAuth(e);
+      }
+    };
+    return li;
+  }));
+}
+
+function desenharImportar() {
+  $('importar-msg').textContent = '';
+  $('importar-lista').replaceChildren(...bibliotecaLocal.listar().map((ex) => {
+    const li = document.createElement('li');
+    li.className = 'imp';
+    li.innerHTML = '<label><input type="checkbox"> <span></span></label>';
+    li.querySelector('input').dataset.id = ex.id;
+    li.querySelector('span').textContent = `${ex.nome} — ${resumo(ex)}`;
+    return li;
+  }));
+}
+$('btn-importar').onclick = async () => {
+  const ids = [...document.querySelectorAll('#importar-lista input:checked')].map((i) => i.dataset.id);
+  if (!ids.length) { $('importar-msg').textContent = 'Escolhe pelo menos um exercício.'; return; }
+  try {
+    for (const id of ids) await biblioteca.guardar(bibliotecaLocal.obter(id));
+    $('importar-msg').textContent = `${ids.length} exercício(s) enviados para a biblioteca da Playlife.`;
+  } catch (e) { $('importar-msg').textContent = `Falhou: ${erroAuth(e)}`; }
+};
+
+async function ligarDados() {
+  if (!configurado()) return;
+  ligacao = await ligarFirebase().catch(() => null);
+  biblioteca = criarBibliotecaRemota(ligacao?.repo || null, armazenamento);
+  biblioteca.aoMudar(() => { if (!$('treino').classList.contains('hide')) desenharTreino(); });
+  if (MODO === 'gestao') {
+    if (!ligacao) { mostrar('login'); loginMsg('Sem ligação ao Firebase. Verifica a internet e recarrega a página.'); return; }
+    ligacao.auth.aoMudar(aoMudarUtilizador);
+  }
+}
+
 // ---------- boot ----------
-if (!WebBluetoothTransport.available()) msgKit(ERROS_KIT.SEM_BLUETOOTH, true);
-ir('inicio');
-desenharKit();
+if (!WebBluetoothTransport.available() && MODO === 'treino') msgKit(ERROS_KIT.SEM_BLUETOOTH, true);
+if (MODO === 'gestao') {
+  mostrar('login');
+  if (!configurado()) loginMsg('A gestão ainda não está ligada ao Firebase. Falta a configuração do projeto.');
+} else {
+  ir('inicio');
+  desenharKit();
+}
+ligarDados();

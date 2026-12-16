@@ -168,3 +168,28 @@ body.sem-nav main { padding-bottom: 24px; }
 button.perigo { background: #3a2226; color: #ff9a9a; }
 .modelo { margin-top: 12px; } .modelo summary { color: var(--acc2); cursor: pointer; font-size: 14px; margin-bottom: 8px; }
 .modelo button { margin-top: 8px; }
+
+/* Management mode (PC) */
+.tabs { position: sticky; top: 53px; z-index: 4; display: flex; gap: 4px; align-items: center; padding: 8px 16px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.tabs button { background: none; color: var(--dim); padding: 8px 14px; border-radius: 10px; }
+.tabs button.ativo { background: var(--panel); color: var(--txt); }
+.tabs-quem { flex: 1; text-align: right; font-size: 13px; color: var(--dim); }
+body[data-modo="gestao"] .nav, body[data-modo="gestao"] #kit-chip { display: none !important; }
+body[data-modo="gestao"] main { padding-bottom: 24px; }
+body[data-modo="gestao"] #btn-novo { position: static; width: auto; height: auto; border-radius: 12px; padding: 10px 16px; font-size: 15px; box-shadow: none; margin: 0 0 12px; }
+body[data-modo="gestao"] #btn-novo::after { content: ' Novo jogo'; }
+.login-caixa { max-width: 420px; margin: 40px auto; display: grid; gap: 10px; }
+.login-caixa #login-form { display: grid; gap: 10px; }
+button.ligacao { background: none; color: var(--acc2); padding: 6px; }
+#pessoas-lista, #importar-lista { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 8px; }
+.pessoa, .imp { display: flex; align-items: center; gap: 12px; background: var(--panel); border-radius: 12px; padding: 12px 14px; }
+.pessoa .p-quem { flex: 1; } .pessoa .p-email { font-size: 12px; color: var(--dim); }
+.pessoa label, .imp label { flex-direction: row; align-items: center; gap: 8px; font-size: 14px; color: var(--txt); }
+.pessoa input, .imp input { width: 20px; height: 20px; }
+@media (min-width: 900px) {
+  body[data-modo="gestao"] main { max-width: 1280px; }
+  main.lado-a-lado { display: grid; grid-template-columns: minmax(340px, 440px) 1fr; gap: 24px; align-items: start; }
+  main.lado-a-lado #treino { max-height: calc(100vh - 140px); overflow: auto; position: sticky; top: 110px; }
+  body[data-modo="gestao"] .exercicio .ex-visual svg { max-width: 150px; }
+  body[data-modo="gestao"] .editor-esquema { max-width: 560px; }
+}

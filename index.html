@@ -13,8 +13,54 @@
   <h1>Playlife <span>Desafios</span></h1>
   <button id="kit-chip" class="kit-chip" aria-label="Pods ligados"><i class="ponto"></i><span id="kit-chip-txt">0/6</span></button>
 </header>
+<nav id="gestao-tabs" class="tabs hide">
+  <button id="tab-jogos" class="ativo">Jogos</button>
+  <button id="tab-pessoas" class="hide">Pessoas</button>
+  <button id="tab-importar">Importar</button>
+  <span class="tabs-quem" id="tabs-quem"></span>
+  <button id="tab-sair">Sair</button>
+</nav>
 
 <main>
+  <!-- Gestão: login -->
+  <section id="login" class="ecra hide">
+    <div class="painel login-caixa">
+      <h2>Gestão de jogos</h2>
+      <div id="login-form">
+        <label>Email <input id="login-email" type="email" autocomplete="username"></label>
+        <label>Senha <input id="login-senha" type="password" autocomplete="current-password"></label>
+        <label>Nome (só para criar conta) <input id="login-nome" type="text" autocomplete="name"></label>
+        <div class="linha">
+          <button id="btn-entrar" class="primario">Entrar</button>
+          <button id="btn-registar">Criar conta</button>
+          <button id="btn-recuperar" class="ligacao">Esqueci a senha</button>
+        </div>
+      </div>
+      <div id="login-espera" class="hide">
+        <p>A tua conta foi criada. Para criares ou editares jogos, o administrador tem de te dar permissão.</p>
+        <button id="btn-sair-espera">Sair</button>
+      </div>
+      <div id="login-msg" class="msg erro"></div>
+    </div>
+  </section>
+
+  <!-- Gestão: pessoas -->
+  <section id="pessoas" class="ecra hide">
+    <h2>Pessoas</h2>
+    <p class="nota">Quem cria conta na gestão aparece aqui. Só quem tiver "Pode editar" consegue criar, editar e apagar jogos.</p>
+    <ul id="pessoas-lista"></ul>
+    <div id="pessoas-msg" class="msg erro"></div>
+  </section>
+
+  <!-- Gestão: importar -->
+  <section id="importar" class="ecra hide">
+    <h2>Importar</h2>
+    <p class="nota">Exercícios guardados neste browser. Escolhe os que queres enviar para a biblioteca da Playlife (abre a gestão no telemóvel onde os criaste).</p>
+    <ul id="importar-lista"></ul>
+    <button id="btn-importar" class="primario">Enviar para a biblioteca</button>
+    <div id="importar-msg" class="msg"></div>
+  </section>
+
   <!-- Início -->
   <section id="inicio" class="ecra">
     <button id="card-rapido" class="hero">

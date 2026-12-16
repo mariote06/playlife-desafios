@@ -67,7 +67,8 @@ export function desenharEsquema(svg, disposicao, { cores = {}, mini = false, gre
   const span = Math.max(grelha ? 4 : 1, ...pods.map((p) => Math.max(Math.abs(p.x), Math.abs(p.y)))) + 0.8;
   svg.replaceChildren();
   svg.setAttribute('viewBox', `${-span} ${-span} ${2 * span} ${2 * span}`);
-  const s = span / 6;
+  // In the editor grid pods have a fixed real size (~0.3 m radius) so close pods do not overlap.
+  const s = grelha ? 0.3 : span / 6;
   if (grelha) {
     const lim = Math.floor(span * 2) / 2;
     for (let v = -lim; v <= lim + 1e-9; v += 0.5) {
@@ -76,7 +77,7 @@ export function desenharEsquema(svg, disposicao, { cores = {}, mini = false, gre
       svg.append(el('line', { x1: -span, y1: v, x2: span, y2: v, class: forte ? 'esq-grelha forte' : 'esq-grelha' }));
     }
   } else svg.append(el('circle', { cx: 0, cy: 0, r: span - 0.3, class: 'esq-guia' }));
-  svg.append(el('text', { x: 0, y: s * 0.55, class: 'esq-cliente', 'font-size': s * 1.6, 'text-anchor': 'middle' }, '★'));
+  svg.append(el('text', { x: 0, y: s * 0.55, class: 'esq-cliente', 'font-size': s * (grelha ? 2.2 : 1.6), 'text-anchor': 'middle' }, '★'));
   for (const p of pods) {
     const pp = papel(p);
     const base = pp === 'base';
@@ -92,7 +93,7 @@ export function desenharEsquema(svg, disposicao, { cores = {}, mini = false, gre
   }
   if (mini) return;
   if (grelha) {
-    svg.append(el('text', { x: span - 0.15, y: span - 0.2, class: 'esq-dist', 'font-size': s * 0.6, 'text-anchor': 'end' }, 'cada quadrado = 0,5 m'));
+    svg.append(el('text', { x: span - 0.15, y: span - 0.2, class: 'esq-dist', 'font-size': 0.35, 'text-anchor': 'end' }, 'cada quadrado = 0,5 m'));
     return;
   }
   svg.append(el('text', { x: 0, y: span - 0.15, class: 'esq-dist', 'font-size': s * 0.8, 'text-anchor': 'middle' },
